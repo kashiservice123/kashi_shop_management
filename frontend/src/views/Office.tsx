@@ -1,0 +1,505 @@
+"use client";
+
+import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bars } from "@/components/charts";
+import { DataView } from "@/components/DataView";
+import MapView from "@/components/MapView";
+import { Action, Btn, Card, Empty, Field, Form, Loading, SearchBox, Stat, Tabs, Tag, useData, useRun, useToast } from "@/components/ui";
+import { api, date, dateTime, downloadCsv, inr, todayStr, waLink } from "@/lib/api";
+import { CollectButton } from "@/lib/views";
+import { MODULE_LABELS } from "@/lib/nav";
+
+export function Dues() {
+  const [type, setType] = useState("CUSTOMER");
+  const { data, error, reload } = useData<any[]>(`/money/dues?type=${type}`);
+  const [khata, setKhata] = useState<string | null>(null);
+  const supplier = type === "SUPPLIER";
+  const rows = [...(data ?? [])].sort((a, b) => b.balance - a.balance);
+  return (
+    <>
+      <Tabs tabs={[["CUSTOMER", "Lena hai (customer)"], ["SUPPLIER", "Dena hai (supplier)"]]} value={type} onChange={(v) => (setType(v), setKhata(null))} />
+      {khata && <Khata id={khata} close={() => setKhata(null)} />}
+      <Card title="Khata">
+        {!data ? <Loading error={error} /> : (
+          <DataView
+            key={type} name={supplier ? "dena" : "lena"} rows={rows}
+            totals={[
+              { label: "Kul baki", money: true, tone: "warn", sum: (p) => Math.max(0, p.balance) },
+              { label: "Advance jama", money: true, tone: "good", sum: (p) => Math.max(0, -p.balance) },
+              { label: "Hisaab barabar", match: (p) => p.balance === 0 },
+            ]}
+            columns={[
+              { key: "name", label: "Naam" }, { key: "phone", label: "Mobile" },
+              { key: "balance", label: "Baki", num: true, render: (p: any) => <b className={p.balance > 0 ? "err" : ""}>{inr(p.balance)}</b> },
+            ]}
+            actions={(p: any) => (
+              <>
+                <CollectButton party={p} balance={p.balance} supplier={supplier} reload={reload} />
+                <Btn kind="ghost" onClick={() => setKhata(p.id)}>Hisaab</Btn>
+                {!supplier && p.balance > 0 && p.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(p.phone, `Namaste ${p.name} ji, aapka ${inr(p.balance)} baki hai. Kripya jama karein.`)}>Yaad dilao</a>}
+              </>
+            )}
+          />
+        )}
+      </Card>
+    </>
+  );
+}
+
+function Khata({ id, close }: { id: string; close: () => void }) {
+  const { data, error } = useData<any>(`/money/khata/${id}`);
+  return (
+    <Card title={data ? `Hisaab: ${data.party.name}` : "Hisaab"} actions={<><Btn kind="ghost" onClick={close}>Band</Btn>{data && <Btn kind="ghost" onClick={() => downloadCsv(`khata-${data.party.name}`, data.entries)}>CSV</Btn>}</>}>
+      {!data ? <Loading error={error} /> : (
+        <>
+          {data.entries.map((e: any, i: number) => <p key={i} className="line"><span>{date(e.at)} · {e.label}</span><b className={e.amount < 0 ? "good" : ""}>{inr(e.amount)}</b></p>)}
+          <p className="line big"><span>Baki</span><b>{inr(data.balance)}</b></p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function Cash({ modules }: { modules: string[] }) {
+  const link = linker(modules);
+  const [day, setDay] = useState(todayStr());
+  const { data: d, error, reload } = useData<any>(`/money/cash?date=${day}`);
+  return (
+    <Card title="Galla / cash" actions={<input type="date" value={day} max={todayStr()} onChange={(e) => setDay(e.target.value)} aria-label="Din" />}>
+      {!d ? <Loading error={error} /> : (
+        <>
+          <div className="stats">
+            <Stat href={link("bills")} label="Cash aaya" value={inr(d.cashIn)} tone="good" />
+            <Stat href={link("suppliers")} label="Cash gaya" value={inr(d.cashOut)} />
+            <Stat href={link("paisa")} label="Kharcha" value={inr(d.expense)} />
+            <Stat label="Galle mein hona chahiye" value={inr(d.expected)} tone="warn" />
+          </div>
+          {d.byMethod.map((m: any) => <p key={m.direction + m.method} className="line"><span>{m.direction === "IN" ? "Mila" : "Diya"} · {m.method}</span><b>{inr(m.amount)}</b></p>)}
+          {d.closed ? (
+            <p className="hint">Din band: gina {inr(d.closed.counted)}, farq {inr(Number(d.closed.counted) - Number(d.closed.expected))} {d.closed.reason}</p>
+          ) : null}
+          {day === todayStr() && <Action button="Din band karo" title="Galla ginein" fields={[{ name: "counted", label: "Asli cash ₹", type: "number", required: true }, { name: "reason", label: "Farq ho to wajah" }]} submit={(v) => api("/money/cash/close", v).then(reload)} />}
+        </>
+      )}
+    </Card>
+  );
+}
+
+const linker = (modules: string[]) => (m: string) => (modules.includes(m) ? `/app/${m}` : undefined);
+
+function useRange() {
+  const [from, setFrom] = useState(() => todayStr().slice(0, 8) + "01");
+  const [to, setTo] = useState(todayStr);
+  return {
+    query: `?from=${from}&to=${to}`,
+    inputs: <><input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} aria-label="Se" /><input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} aria-label="Tak" /></>,
+  };
+}
+
+export function Gst({ modules }: { modules: string[] }) {
+  const range = useRange();
+  const { data, error } = useData<any>(`/reports/gst${range.query}`);
+  const link = linker(modules);
+  return (
+    <Card title="GST hisaab" actions={range.inputs}>
+      {!data ? <Loading error={error} /> : (
+        <>
+          <div className="stats"><Stat href={link("bills")} label="Taxable bikri" value={inr(data.taxable)} /><Stat href={link("bills")} label="GST" value={inr(data.tax)} /><Stat href={link("bills")} label="Bill" value={data.bills} /><Stat label="CGST + SGST" value={inr(data.cgst + data.sgst)} /><Stat label="IGST (doosre state)" value={inr(data.igst)} /><Stat label="GSTIN wale (B2B)" value={inr(data.b2b)} /><Stat label="Aam grahak (B2C)" value={inr(data.b2c)} /></div>
+          <DataView
+            name="gst" rows={data.rows.map((r: any) => ({ ...r, id: String(r.rate) })) as any[]} empty="Is samay koi bikri nahi"
+            totals={[{ label: "CGST", money: true, sum: (r) => Number(r.cgst) }, { label: "SGST", money: true, sum: (r) => Number(r.sgst) }]}
+            columns={[
+              { key: "rate", label: "Rate", render: (r: any) => `${r.rate}%` },
+              { key: "taxable", label: "Taxable", num: true, render: (r: any) => inr(r.taxable) },
+              { key: "cgst", label: "CGST", num: true, render: (r: any) => inr(r.cgst) },
+              { key: "sgst", label: "SGST", num: true, render: (r: any) => inr(r.sgst) },
+            ]}
+          />
+          <h3>HSN ke hisab se</h3>
+          <DataView
+            name="gst-hsn" rows={data.hsn.map((h: any) => ({ ...h, id: h.hsn })) as any[]} empty="Is samay koi bikri nahi"
+            columns={[
+              { key: "hsn", label: "HSN" },
+              { key: "taxable", label: "Taxable", num: true, render: (r: any) => inr(r.taxable) },
+              { key: "tax", label: "GST", num: true, render: (r: any) => inr(r.tax) },
+            ]}
+          />
+          <p className="hint">Ye bikri ka andaza hai. Return file karne se pehle apne CA se milaan karein.</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function Reports({ modules }: { modules: string[] }) {
+  const link = linker(modules);
+  const range = useRange();
+  const { data, error } = useData<any>(`/reports/profit${range.query}`);
+  return (
+    <>
+      <div className="toolbar">{range.inputs}</div>
+      {!data ? <Loading error={error} /> : (
+        <>
+          <div className="stats">
+            <Stat href={link("bills")} label="Bikri (bina GST)" value={inr(data.revenue)} hint={`${data.bills} bill`} />
+            <Stat href={link("stock")} label="Maal ki laagat" value={inr(data.cost)} />
+            <Stat href={link("bills")} label="Gross munafa" value={inr(data.gross)} tone="good" />
+            <Stat href={link("paisa")} label="Kharcha" value={inr(data.expense)} />
+            <Stat href={link("cash")} label="Shuddh munafa" value={inr(data.net)} tone={data.net < 0 ? "warn" : "good"} />
+          </div>
+          <div className="grid2">
+            <Card title="Din ke hisab se bikri" actions={<Btn kind="ghost" onClick={() => downloadCsv("daily-sales", data.daily)}>CSV</Btn>}><Bars data={data.daily.slice(-15)} unit="Din" /></Card>
+            <Card title="Kharcha kahan gaya"><Bars data={data.expenses} unit="Category" /></Card>
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+const staffFields = (roles: string[], editing: boolean): Field[] => [
+  { name: "name", label: "Naam", required: true, half: true },
+  { name: "role", label: "Role", type: "select", options: roles, required: true, half: true },
+  { name: "phone", label: "Mobile", type: "tel", half: true },
+  { name: "email", label: "Email", type: "email", half: true },
+  { name: "password", label: editing ? "Naya password (khali = wahi)" : "Password (8+)", type: "password", required: !editing, half: true },
+  { name: "salary", label: "Mahine ki salary ₹", type: "number", half: true },
+  { name: "partyId", label: "Customer / supplier khata (portal login ke liye)", type: "select", from: "/r/customers?limit=1000" },
+  { name: "agentId", label: "Agent (AGENT role ke liye)", type: "select", from: "/agents/list" },
+];
+
+export function Staff() {
+  const { data, error, reload } = useData<any[]>("/staff");
+  const { data: r } = useData<any>("/staff/roles");
+  const run = useRun();
+  const roles = r ? Object.keys(r.roles) : [];
+  const save = (id: string | null, v: any) => {
+    const body = { ...v };
+    if (!body.password) delete body.password;
+    return api(id ? `/staff/${id}` : "/staff", body, id ? "PATCH" : "POST").then(reload);
+  };
+  const other = (u: any) => u.role !== "OWNER";
+  const drop = (u: any) => api("/staff/bulk-delete", { ids: [u.id] });
+  return (
+    <Card title="Staff aur login" actions={
+      <>
+        <Action icon={<Plus size={16} />} button="Naya login" title="Staff / portal login" fields={staffFields(roles, false)} submit={(v) => save(null, v)} />
+        <Action kind="ghost" button="Supplier portal" title="Supplier ka login" fields={[{ name: "partyId", label: "Supplier", type: "select", from: "/r/suppliers?limit=1000", required: true }, { name: "name", label: "Naam", required: true }, { name: "email", label: "Email", type: "email" }, { name: "phone", label: "Mobile", type: "tel" }, { name: "password", label: "Password (8+)", type: "password", required: true }]} submit={(v) => save(null, { ...v, role: "SUPPLIER" })} />
+      </>
+    }>
+      {!data ? <Loading error={error} /> : (
+        <DataView
+          name="staff" rows={data} reload={reload} status={(u) => (u.active ? "CHALU" : "BAND")}
+          filters={[{ label: "Role", get: (u) => u.role }]}
+          totals={[{ label: "Kabhi login nahi", tone: "warn", match: (u) => !u.lastLoginAt }, { label: "Mahine ki salary", money: true, sum: (u) => Number(u.salary ?? 0) }]}
+          columns={[
+            { key: "name", label: "Naam" }, { key: "role", label: "Role", render: (u: any) => <Tag>{u.role}</Tag> },
+            { key: "phone", label: "Mobile" }, { key: "email", label: "Email" },
+            { key: "lastLoginAt", label: "Aakhri login", render: (u: any) => dateTime(u.lastLoginAt) },
+            { key: "active", label: "Chalu", value: (u) => (u.active ? "Haan" : "Band"), render: (u: any) => (u.active ? "Haan" : "Band") },
+          ]}
+          bulk={[
+            { label: "Login chalu", when: other, run: (u) => api(`/staff/${u.id}`, { active: true }, "PATCH") },
+            { label: "Login band", when: other, confirm: "login band karein?", run: (u) => api(`/staff/${u.id}`, { active: false }, "PATCH") },
+            { label: "Hatayein", kind: "danger", when: other, confirm: "login hata dein?", run: drop },
+          ]}
+          actions={(u: any) => other(u) && (
+            <>
+              <Action kind="soft" button="Badlo" title={u.name} initial={u} fields={[...staffFields(roles, true), { name: "active", label: "Login chalu", type: "check" }]} submit={(v) => save(u.id, v)} />
+              <Btn kind="ghost" onClick={async () => confirm(`${u.name} ka login hata dein?`) && (await run(() => drop(u), "Hata diya")) && reload()}><Trash2 size={15} /></Btn>
+            </>
+          )}
+        />
+      )}
+    </Card>
+  );
+}
+
+export function Roles() {
+  const { data, error, reload } = useData<any>("/staff/roles");
+  const [role, setRole] = useState("MANAGER");
+  const [mine, setMine] = useState<string[]>([]);
+  const run = useRun();
+  useEffect(() => setMine(data?.roles[role] ?? []), [data, role]);
+  if (!data) return <Loading error={error} />;
+  const portal = role === "CUSTOMER" || role === "SUPPLIER";
+  return (
+    <Card title="Role aur permission" actions={
+      <>
+        <Action kind="ghost" button="Naya role" title="Apna role banayein" fields={[{ name: "role", label: "Naam (A-Z, _)", required: true }]} submit={(v) => { const name = String(v.role).toUpperCase().replace(/[^A-Z0-9_]+/g, "_"); return api("/staff/roles", { role: name, modules: [] }, "PUT").then(() => (reload(), setRole(name))); }} />
+        {!data.defaults.includes(role) && <Btn kind="danger" onClick={async () => (await run(() => api(`/staff/roles/${role}`, undefined, "DELETE"), "Role hataya")) && (setRole("MANAGER"), reload())}>Role hatayein</Btn>}
+      </>
+    }>
+      <div className="chips">{Object.keys(data.roles).map((r) => <button key={r} type="button" aria-pressed={r === role} onClick={() => setRole(r)}>{r}</button>)}</div>
+      {portal ? <Empty>Ye portal login hai: sirf apna khata aur order dikhta hai.</Empty> : (
+        <>
+          {Object.entries(data.groups as Record<string, string[]>).map(([g, mods]) => {
+            const open = mods.filter((m) => data.enabled.includes(m));
+            return open.length ? (
+              <fieldset key={g} className="perms">
+                <legend>{g}</legend>
+                {open.map((m) => (
+                  <label key={m}><input type="checkbox" checked={mine.includes(m)} onChange={(e) => setMine(e.target.checked ? [...mine, m] : mine.filter((x) => x !== m))} /> {MODULE_LABELS[m] ?? m}</label>
+                ))}
+              </fieldset>
+            ) : null;
+          })}
+          <Btn onClick={async () => (await run(() => api("/staff/roles", { role, modules: mine }, "PUT"), "Permission save")) && reload()}>Save karein</Btn>
+        </>
+      )}
+    </Card>
+  );
+}
+
+const MARKS: [string, string][] = [["PRESENT", "Haazir"], ["HALF", "Aadha"], ["LEAVE", "Chhutti"], ["ABSENT", "Gair"]];
+
+export function Attendance() {
+  const [day, setDay] = useState(todayStr());
+  const [only, setOnly] = useState("");
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<string[]>([]);
+  const { data: staff, error } = useData<any[]>("/staff");
+  const { data: marks, reload } = useData<any[]>(`/staff/attendance?month=${day.slice(0, 7)}`);
+  const run = useRun();
+  if (!staff) return <Loading error={error} />;
+  const list = staff.filter((u) => !["OWNER", "CUSTOMER", "SUPPLIER"].includes(u.role));
+  const markOf = (id: string) => marks?.find((m) => m.userId === id && m.date === day)?.status ?? "NONE";
+  const shown = list.filter((u) => (!only || markOf(u.id) === only) && `${u.name} ${u.role}`.toLowerCase().includes(q.toLowerCase()));
+  const mark = async (ids: string[], status: string) =>
+    (await run(async () => {
+      for (const userId of ids) await api("/staff/attendance", { userId, date: day, status });
+    })) && (setSel([]), reload());
+  return (
+    <Card title="Haazri" actions={<input type="date" value={day} max={todayStr()} onChange={(e) => e.target.value && (setDay(e.target.value), setSel([]))} aria-label="Din" />}>
+      <div className="stats mini">
+        <Stat label="Sab staff" value={list.length} active={!only} onClick={() => setOnly("")} />
+        {[...MARKS, ["NONE", "Nahi lagi"] as [string, string]].map(([v, l]) => <Stat key={v} label={l} value={list.filter((u) => markOf(u.id) === v).length} active={only === v} onClick={() => setOnly(only === v ? "" : v)} />)}
+      </div>
+      <div className="toolbar">
+        <SearchBox value={q} onChange={setQ} placeholder="Naam ya role" />
+        <Btn kind="ghost" onClick={() => setSel(sel.length === shown.length ? [] : shown.map((u) => u.id))}>Sab chunein</Btn>
+      </div>
+      {sel.length > 0 && <div className="bulkbar"><b>{sel.length} chune</b>{MARKS.map(([v, l]) => <Btn key={v} kind="soft" onClick={() => mark(sel, v)}>{l}</Btn>)}</div>}
+      {!list.length && <Empty>Pehle staff jodein</Empty>}
+      {shown.map((u) => (
+        <div key={u.id} className="line">
+          <label><input type="checkbox" checked={sel.includes(u.id)} onChange={(e) => setSel(e.target.checked ? [...sel, u.id] : sel.filter((x) => x !== u.id))} /> {u.name} <small>{u.role}</small></label>
+          <Tabs tabs={MARKS} value={markOf(u.id)} onChange={(status) => mark([u.id], status)} />
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+export function Salary() {
+  const [month, setMonth] = useState(todayStr().slice(0, 7));
+  const { data, error, reload } = useData<any[]>(`/staff/salary?month=${month}`);
+  const pay = (s: any, amount: number, method: string) => api("/staff/salary/pay", { userId: s.userId, month, amount, method });
+  const advance = (s: any, v: any) => api("/staff/salary/advance", { ...v, userId: s.userId, month }).then(reload);
+  return (
+    <Card title="Salary" actions={<input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Mahina" />}>
+      {!data ? <Loading error={error} /> : (
+        <DataView
+          key={month} name="salary" rows={data.map((s) => ({ ...s, id: s.userId })) as any[]} reload={reload} empty="Staff mein salary bharein"
+          status={(s) => (s.paidAt ? "PAID" : "DUE")}
+          totals={[{ label: "Dena baki", money: true, tone: "warn", sum: (s) => (s.paidAt ? 0 : Number(s.payable)) }, { label: "Advance diya", money: true, sum: (s) => Number(s.advance) }, { label: "Kul banta hai", money: true, sum: (s) => Number(s.earned) }]}
+          filters={[{ label: "Role", get: (s) => s.role }]}
+          columns={[
+            { key: "name", label: "Naam" }, { key: "role", label: "Role" },
+            { key: "salary", label: "Salary", num: true, render: (s: any) => inr(s.salary) },
+            { key: "absent", label: "Gair din", num: true },
+            { key: "earned", label: "Banta hai", num: true, render: (s: any) => inr(s.earned) },
+            { key: "advance", label: "Advance", num: true, render: (s: any) => inr(s.advance) },
+            { key: "payable", label: "Dena", num: true, render: (s: any) => inr(s.paidAt ? 0 : s.payable) },
+            { key: "paidAt", label: "Status", render: (s: any) => <Tag>{s.paidAt ? "PAID" : "DUE"}</Tag> },
+          ]}
+          bulk={[{ label: "Cash salary do", when: (s) => !s.paidAt && Number(s.payable) > 0, confirm: "cash salary de di?", run: (s) => pay(s, s.payable, "CASH") }]}
+          actions={(s: any) => !s.paidAt && (
+            <>
+            <Action kind="ghost" button="Advance" title={`${s.name}: advance`} fields={[{ name: "amount", label: "Rakam ₹", type: "number", required: true }, { name: "method", label: "Mode", type: "select", options: ["CASH", "UPI", "BANK"], def: "CASH" }]} submit={(v) => advance(s, v)} />
+            <Action kind="soft" button="Salary do" title={s.name} fields={[{ name: "amount", label: "Rakam ₹", type: "number", required: true, def: s.payable }, { name: "method", label: "Mode", type: "select", options: ["CASH", "UPI", "BANK"], def: "CASH" }]} submit={(v) => pay(s, Number(v.amount), String(v.method)).then(reload)} />
+            </>
+          )}
+        />
+      )}
+    </Card>
+  );
+}
+
+export function Settings({ onSaved, owner }: { onSaved: () => void; owner: boolean }) {
+  const { data: shop, error, reload } = useData<any>("/account/shop");
+  const { data: r } = useData<any>("/staff/roles");
+  const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null);
+  const [mods, setMods] = useState<string[] | null>(null);
+  const run = useRun();
+  if (!shop) return <Loading error={error} />;
+  const at = pos ?? (shop.lat != null ? { lat: shop.lat, lng: shop.lng } : null);
+  const chosen = mods ?? shop.modules;
+  const save = async (body: object) => (await run(() => api("/account/shop", body, "PATCH"), "Save ho gaya")) && (reload(), onSaved());
+  return (
+    <>
+      <Card title="Dukaan ki jaankari">
+        <Form initial={shop} submit={save} fields={[
+          { name: "name", label: "Dukaan ka naam", required: true, half: true }, { name: "businessType", label: "Business type", required: true, half: true },
+          { name: "phone", label: "Phone", half: true }, { name: "gstin", label: "GSTIN", half: true }, { name: "upiId", label: "UPI ID", half: true },
+          { name: "deliveryRadiusKm", label: "Delivery radius (km)", type: "number", required: true, half: true }, { name: "email", label: "Dukaan ka email", type: "email", half: true },
+          { name: "whatsapp", label: "WhatsApp number", type: "tel", half: true }, { name: "state", label: "State (GST ke liye)", half: true }, { name: "address", label: "Pata", type: "textarea" },
+        ]} />
+      </Card>
+      <Branding shop={shop} save={save} />
+      {owner && <Messaging />}
+      <Card title="Dukaan ki location" actions={
+        <>
+          <Btn kind="ghost" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setPos({ lat: p.coords.latitude, lng: p.coords.longitude }))}>Meri location</Btn>
+          <Btn disabled={!pos} onClick={() => save(pos!)}>Location save</Btn>
+        </>
+      }>
+        <p className="hint">Map par tap karke dukaan chunein. Delivery radius isi se naapa jata hai.</p>
+        <MapView pins={at ? [{ ...at, label: shop.name, kind: "shop" }] : []} radiusKm={shop.deliveryRadiusKm} onPick={(lat, lng) => setPos({ lat, lng })} />
+      </Card>
+      {r && (
+        <Card title="Kaunse module chahiye" actions={<Btn disabled={!mods} onClick={() => save({ modules: chosen })}>Save</Btn>}>
+          {Object.entries(r.groups as Record<string, string[]>).map(([g, list]) => (
+            <fieldset key={g} className="perms">
+              <legend>{g}</legend>
+              {list.map((m) => <label key={m}><input type="checkbox" checked={chosen.includes(m)} onChange={(e) => setMods(e.target.checked ? [...chosen, m] : chosen.filter((x: string) => x !== m))} /> {MODULE_LABELS[m] ?? m}</label>)}
+            </fieldset>
+          ))}
+        </Card>
+      )}
+      <Card title="Password badlein">
+        <Form label="Password badlein" submit={(v) => run(() => api("/auth/password", v), "Password badal gaya")} fields={[{ name: "current", label: "Purana password", type: "password", required: true, half: true }, { name: "next", label: "Naya password (8+)", type: "password", required: true, half: true }]} />
+      </Card>
+    </>
+  );
+}
+
+export function MyPlan() {
+  const { data, error, reload } = useData<any>("/account/plan");
+  const [yearly, setYearly] = useState("0");
+  const [addons, setAddons] = useState<string[]>([]);
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  const { shop, plans, invoices, usage } = data;
+  const left = Math.ceil((new Date(shop.periodEnd).getTime() - Date.now()) / 86_400_000);
+  const amount = (price: number) => {
+    const monthly = price + data.addons.filter((a: any) => addons.includes(a.key) && !a.once).reduce((t: number, a: any) => t + Number(a.price), 0);
+    const once = data.addons.filter((a: any) => addons.includes(a.key) && a.once).reduce((t: number, a: any) => t + Number(a.price), 0);
+    return (yearly === "1" ? monthly * 10 : monthly) + once;
+  };
+  return (
+    <>
+      <div className="stats">
+        <Stat label="Plan" value={shop.plan} hint={<Tag>{shop.subStatus}</Tag>} />
+        <Stat label="Din baki" value={Math.max(0, left)} hint={date(shop.periodEnd)} tone={left < 7 ? "warn" : "good"} />
+        <Stat label="Staff" value={usage.staff} />
+        <Stat label="Branch / godown" value={`${usage.branches} / ${usage.warehouses}`} />
+      </div>
+      <Tabs tabs={[["0", "Har mahina"], ["1", "Saal ka, 2 mahine free"]]} value={yearly} onChange={setYearly} />
+      <div className="chips">
+        {data.addons.map((a: any) => (
+          <button key={a.key} type="button" aria-pressed={addons.includes(a.key)} title={a.description} onClick={() => setAddons(addons.includes(a.key) ? addons.filter((x) => x !== a.key) : [...addons, a.key])}>
+            {a.name} +{inr(a.price)}{a.once ? " (ek baar)" : ""}
+          </button>
+        ))}
+      </div>
+      <div className="plans">
+        {plans.map((p: any) => (
+          <Card key={p.id} title={p.name} className={p.name === shop.plan ? "on" : ""}>
+            <p className="price">{inr(amount(Number(p.price)))}<small> / {yearly === "1" ? "saal" : "mahina"}</small></p>
+            <p>{p.branches > 100 ? "Unlimited" : p.branches} branch · {p.staff > 500 ? "unlimited" : p.staff} staff · {p.warehouses > 100 ? "unlimited" : p.warehouses} godown</p>
+            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), "Invoice ban gaya. Payment karke UTR bharein.")) && reload()}>Ye plan lo</Btn>
+          </Card>
+        ))}
+      </div>
+      <Card title="Invoice">
+        {data.upi && <p className="hint">UPI se bhejein: <b>{data.upi}</b>, phir UTR number yahan likhein.</p>}
+        <DataView
+          name="mere-invoice" rows={invoices as any[]} status={(i) => i.status} empty="Abhi koi invoice nahi"
+          totals={[{ label: "Baki bharna", money: true, tone: "warn", sum: (i) => (i.status === "PENDING" ? Number(i.amount) : 0) }, { label: "Bhar diya", money: true, tone: "good", sum: (i) => (i.status === "PAID" ? Number(i.amount) : 0) }]}
+          columns={[
+            { key: "number", label: "No." }, { key: "plan", label: "Plan" },
+            { key: "amount", label: "Rakam", num: true, render: (i: any) => inr(i.amount) },
+            { key: "createdAt", label: "Din", render: (i: any) => date(i.createdAt) },
+            { key: "reference", label: "UTR" },
+            { key: "status", label: "Status", render: (i: any) => <Tag>{i.status}</Tag> },
+          ]}
+          actions={(i: any) => i.status === "PENDING" && <Action kind="soft" button="UTR bharo" title={i.number} fields={[{ name: "reference", label: "UTR / transaction no.", required: true }]} submit={(v) => api(`/account/invoices/${i.id}/reference`, v).then(reload)} />}
+        />
+      </Card>
+    </>
+  );
+}
+
+/** Logo and licence numbers printed on every bill. */
+function Branding({ shop, save }: { shop: any; save: (body: object) => Promise<unknown> }) {
+  const toast = useToast();
+  async function pick(file?: File) {
+    if (!file) return;
+    try {
+      // shrink in the browser so only a small picture is stored
+      const img = await createImageBitmap(file);
+      const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      await save({ logo: canvas.toDataURL("image/png") });
+    } catch {
+      toast("Ye photo nahi khul payi", true);
+    }
+  }
+  const t = shop.businessType.toLowerCase();
+  const licences: [string, string][] = [
+    ...(/medical|pharma|surgical|veterinary/.test(t) ? [["drugLicence", "Drug licence no."] as [string, string]] : []),
+    ...(/food|kirana|grocery|bakery|sweet|dairy|milk|restaurant|cafe|hotel|meat|chicken|fish/.test(t) ? [["fssai", "FSSAI no."] as [string, string]] : []),
+    ["licence", "Dukaan / trade licence no."],
+  ];
+  return (
+    <Card title="Logo aur licence">
+      <div className="row wrap">
+        {shop.logo && <img className="logo-img" src={shop.logo} alt="Logo" />}
+        <label className="btn ghost">Logo chunein<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ""))} /></label>
+        {shop.logo && <Btn kind="ghost" onClick={() => save({ logo: null })}>Logo hatayein</Btn>}
+      </div>
+      <Form initial={shop.legal} submit={(v) => save({ legal: Object.fromEntries(Object.entries(v).filter(([, x]) => x)) })} fields={licences.map(([name, label]) => ({ name, label, half: true }))} />
+    </Card>
+  );
+}
+
+/** The shop's own email, SMS and WhatsApp accounts. Passwords are never shown again. */
+function Messaging() {
+  const { data, error, reload } = useData<any>("/comms/settings");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  const put = async (body: object) => (await run(() => api("/comms/settings", body, "PUT"), "Save ho gaya")) && reload();
+  const set = (yes: boolean) => (yes ? "set hai; khali chhodein to wahi rahega" : "set nahi");
+  return (
+    <Card title="Email, SMS aur WhatsApp" actions={
+      <Action kind="ghost" button="Test bhejein" title="Test sandesh" fields={[{ name: "channel", label: "Kisse", type: "select", options: ["EMAIL", "SMS", "WHATSAPP"], def: "EMAIL", required: true }, { name: "to", label: "Email ya mobile", required: true }]} submit={async (v) => { const r = await api("/comms/test", v); if (!r.ok) throw new Error(r.error); }} done="Test sandesh chala gaya" />
+    }>
+      <h3>Email (SMTP)</h3>
+      <p className="hint">Gmail ke liye: smtp.gmail.com, port 587 aur “App password”. Password {set(data.smtp.hasPass)}.</p>
+      <Form initial={data.smtp} submit={(v) => put({ smtp: v })} fields={[
+        { name: "host", label: "SMTP server", half: true }, { name: "port", label: "Port", type: "number", def: 587, half: true },
+        { name: "user", label: "Username", half: true }, { name: "pass", label: "Password", type: "password", half: true }, { name: "from", label: "Kis naam se jaye (email)" },
+      ]} />
+      <h3>SMS gateway</h3>
+      <p className="hint">Apne SMS company ka URL dein; {"{phone}"} aur {"{message}"} apne aap bharte hai. Key {set(data.sms.hasAuth)}.</p>
+      <Form initial={data.sms} submit={(v) => put({ sms: v })} fields={[
+        { name: "url", label: "URL (https://...)" }, { name: "method", label: "Method", type: "select", options: ["GET", "POST"], def: "GET", half: true },
+        { name: "auth", label: "Authorization header", type: "password", half: true }, { name: "body", label: "POST body (JSON)", type: "textarea" },
+      ]} />
+      <h3>WhatsApp Business API (Meta)</h3>
+      <p className="hint">Token {set(data.whatsapp.hasToken)}. Meta sirf 24 ghante ke andar baat kar chuke customer ko sada message bhejne deta hai; baaki ke liye unka approved template chahiye.</p>
+      <Form initial={data.whatsapp} submit={(v) => put({ whatsapp: v })} fields={[{ name: "phoneId", label: "Phone number ID", half: true }, { name: "token", label: "Access token", type: "password", half: true }]} />
+      <h3>Apne aap bhejna</h3>
+      <Form initial={data} submit={(v) => put({ autoBill: !!v.autoBill, autoOtp: !!v.autoOtp, lowStockEmail: !!v.lowStockEmail })} fields={[
+        { name: "autoBill", label: "Har bill customer ko bhejein", type: "check" },
+        { name: "autoOtp", label: "Delivery nikalte hi OTP aur tracking link bhejein", type: "check" },
+        { name: "lowStockEmail", label: "Kam stock ki list roz mujhe email karein", type: "check" },
+      ]} />
+    </Card>
+  );
+}

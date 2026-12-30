@@ -1,0 +1,637 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { audit } from '../common/audit';
+import type { Ctx } from '../common/auth';
+import { Db, Tx } from '../common/db';
+import {
+  addMonths,
+  distanceKm,
+  nextNumber,
+  otp,
+  owned,
+  parse,
+  r2,
+  r3,
+  zs,
+} from '../common/util';
+import { allocate, balances, saleStatus } from './money.service';
+import {
+  addStock,
+  defaultWarehouse,
+  takeStock,
+  warnLow,
+} from './stock.service';
+import { randomBytes } from 'node:crypto';
+
+const lineSchema = z.object({
+  productId: zs.id.optional(),
+  name: z.string().trim().max(200).optional(),
+  qty: zs.qty,
+  price: zs.money.optional(),
+  taxRate: z.coerce.number().min(0).max(100).optional(),
+  serial: z.string().trim().max(100).optional(),
+});
+
+export const saleSchema = z.object({
+  partyId: zs.id.nullish(),
+  warehouseId: zs.id.nullish(),
+  channel: z
+    .enum(['COUNTER', 'ONLINE', 'ROUTE', 'TABLE', 'SERVICE'])
+    .default('COUNTER'),
+  lines: z.array(lineSchema).min(1).max(200),
+  discount: z.coerce.number().min(0).max(100).default(0),
+  paid: zs.money.optional(),
+  method: zs.method,
+  notes: zs.opt,
+  tableNo: zs.opt,
+  servedById: zs.id.nullish(),
+  agentId: zs.id.nullish(),
+  rx: z.object({ patient: zs.text, doctor: zs.opt, phone: zs.opt }).optional(),
+  dueDate: zs.date.nullish(),
+  emi: z
+    .object({
+      months: z.coerce.number().int().min(2).max(60),
+      downPayment: zs.money.default(0),
+      interestRate: z.coerce.number().min(0).max(60).default(0),
+    })
+    .optional(),
+  delivery: z
+    .object({
+      address: zs.text,
+      lat: z.coerce.number().min(-90).max(90).nullish(),
+      lng: z.coerce.number().min(-180).max(180).nullish(),
+      driverId: zs.id.nullish(),
+      force: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+@Injectable()
+export class SalesService {
+  constructor(private readonly db: Db) {}
+
+  create(ctx: Ctx, body: unknown) {
+    const input = parse(saleSchema, body);
+    return this.db.$transaction((tx) => this.createIn(tx, ctx, input));
+  }
+
+  async createIn(tx: Tx, ctx: Ctx, input: z.output<typeof saleSchema>) {
+    const t = ctx.tenantId;
+    const party = input.partyId
+      ? await owned(tx, 'party', t, input.partyId)
+      : null;
+    const needsStock = input.lines.some((l) => l.productId);
+    const warehouse = needsStock
+      ? await defaultWarehouse(tx, t, input.warehouseId)
+      : null;
+    const schemes = await tx.scheme.findMany({
+      where: {
+        tenantId: t,
+        active: true,
+        deletedAt: null,
+        OR: [{ validTill: null }, { validTill: { gte: new Date() } }],
+      },
+    });
+    const canSetPrice = ['OWNER', 'MANAGER'].includes(ctx.role);
+    const served = input.servedById
+      ? await owned(tx, 'user', t, input.servedById)
+      : null;
+    const agent = input.agentId
+      ? await owned(tx, 'agent', t, input.agentId)
+      : null;
+
+    const sale = await tx.sale.create({
+      data: {
+        tenantId: t,
+        number: await nextNumber(tx, t, 'INV'),
+        partyId: party?.id,
+        userId: ctx.userId,
+        servedById: served?.id ?? ctx.userId,
+        agentId: agent?.id,
+        warehouseId: warehouse?.id,
+        channel: input.channel,
+        notes: input.notes,
+        tableNo: input.tableNo,
+        dueDate: input.dueDate,
+        kitchenStatus: input.channel === 'TABLE' ? 'NEW' : null,
+      },
+    });
+
+    let subtotal = 0;
+    let gross = 0;
+    let cost = 0;
+    const needRx: string[] = [];
+    const lines: any[] = [];
+    for (const l of input.lines) {
+      const p = l.productId ? await owned(tx, 'product', t, l.productId) : null;
+      if (p?.deletedAt)
+        throw new BadRequestException(`${p.name} hata diya gaya hai`);
+      if (!p && (!l.name || l.price === undefined))
+        throw new BadRequestException('Custom item ka naam aur daam likhein');
+      if (p?.attributes?.rxRequired === 'Haan') needRx.push(p!.name);
+      const wholesale =
+        party &&
+        ['WHOLESALE', 'AGENCY'].includes(party.kind) &&
+        Number(p?.wholesalePrice) > 0;
+      const list = p
+        ? Number(wholesale ? p.wholesalePrice : p.sellingPrice)
+        : l.price!;
+      const price = l.price ?? list;
+      if (p && !canSetPrice && price < list)
+        throw new ForbiddenException(
+          `${p.name}: daam kam karne ke liye manager chahiye`,
+        );
+      const rate = l.taxRate ?? Number(p?.taxRate ?? 0);
+      const scheme = schemes.find((s) => s.productId === p?.id);
+      const freeQty = scheme
+        ? Math.floor(l.qty / Number(scheme.buyQty)) * Number(scheme.freeQty)
+        : 0;
+      const net = r2(price * l.qty);
+      subtotal = r2(subtotal + net);
+      const taxable = r2(net * (1 - input.discount / 100));
+      gross = r2(gross + (taxable * rate) / 100);
+      const unitCost = Number(p?.costPrice ?? 0);
+      cost = r2(cost + unitCost * (l.qty + freeQty));
+
+      let batchNo: string | null = null;
+      let warrantyUntil: Date | null = null;
+      if (p && p.tracking !== 'SERVICE') {
+        const used = await takeStock(
+          tx,
+          ctx,
+          {
+            productId: p.id,
+            warehouseId: warehouse!.id,
+            type: 'SALE',
+            refId: sale.id,
+          },
+          r3(l.qty + freeQty),
+          { label: p.name },
+        );
+        batchNo =
+          used
+            .map((u) => u.batchNo)
+            .filter(Boolean)
+            .join(', ') || null;
+      }
+      if (p?.tracking === 'SERIAL') {
+        if (!l.serial || l.qty !== 1)
+          throw new BadRequestException(
+            `${p.name}: har piece ka serial / IMEI alag line mein dein`,
+          );
+        const res = await tx.serialUnit.updateMany({
+          where: {
+            tenantId: t,
+            productId: p.id,
+            serial: l.serial,
+            status: 'IN_STOCK',
+          },
+          data: {
+            status: 'SOLD',
+            saleId: sale.id,
+            soldAt: new Date(),
+            warrantyUntil: p.warrantyMonths
+              ? addMonths(new Date(), p.warrantyMonths)
+              : null,
+          },
+        });
+        if (!res.count)
+          throw new BadRequestException(`Serial ${l.serial} stock mein nahi`);
+      }
+      if (p?.warrantyMonths || p?.guaranteeMonths)
+        warrantyUntil = addMonths(
+          new Date(),
+          Math.max(p.warrantyMonths, p.guaranteeMonths),
+        );
+      lines.push({
+        tenantId: t,
+        saleId: sale.id,
+        productId: p?.id,
+        name: p?.name ?? l.name,
+        unit: p?.unit,
+        quantity: l.qty,
+        freeQty,
+        unitPrice: price,
+        taxRate: rate,
+        cost: unitCost,
+        total: r2(taxable + (taxable * rate) / 100),
+        batchNo,
+        serial: l.serial,
+        warrantyUntil,
+      });
+    }
+    await tx.saleLine.createMany({ data: lines });
+    // prescription medicines go out only with the patient recorded
+    if (needRx.length && !input.rx)
+      throw new BadRequestException(
+        `Parcha zaroori hai: ${needRx.join(', ')}. Mareez aur doctor ka naam bharein.`,
+      );
+    if (input.rx)
+      await tx.prescription.create({
+        data: {
+          tenantId: t,
+          patient: input.rx.patient,
+          doctor: input.rx.doctor,
+          phone: input.rx.phone,
+          saleId: sale.id,
+          notes: lines.map((l) => `${l.name} x ${l.quantity}`).join(', '),
+        },
+      });
+
+    const discount = r2((subtotal * input.discount) / 100);
+    const total = Math.round(subtotal - discount + gross);
+    const paidNow = input.emi
+      ? input.emi.downPayment
+      : (input.paid ?? (input.method === 'CREDIT' ? 0 : total));
+    const paid =
+      input.method === 'CREDIT' && !input.emi
+        ? 0
+        : r2(Math.min(paidNow, total));
+    const due = r2(total - paid);
+    if (due > 0) {
+      if (!party)
+        throw new BadRequestException('Udhaar ya EMI ke liye customer chunein');
+      const limit = Number(party.creditLimit);
+      if (!input.emi && limit > 0 && !canSetPrice) {
+        const now =
+          (await balances(tx, t, 'CUSTOMER', [party.id])).get(party.id) ?? 0;
+        // the new sale row is still zero, so `now` is the balance before this bill
+        if (now + due > limit)
+          throw new ForbiddenException(
+            `Udhaar limit ₹${limit} paar ho jayegi. Manager se bill banwayein.`,
+          );
+      }
+    }
+    await tx.sale.update({
+      where: { id: sale.id },
+      data: {
+        subtotal,
+        discount,
+        tax: gross,
+        total,
+        cost,
+        paid,
+        // on goods value after discount, before tax
+        commission: agent
+          ? r2(((subtotal - discount) * Number(agent.commissionPct)) / 100)
+          : 0,
+        status: saleStatus(total, 0, paid),
+      },
+    });
+    if (paid > 0) {
+      const method = input.method === 'CREDIT' ? 'CASH' : input.method;
+      await tx.payment.create({
+        data: {
+          tenantId: t,
+          partyId: party?.id,
+          saleId: sale.id,
+          amount: paid,
+          method,
+          userId: ctx.userId,
+        },
+      });
+    }
+
+    if (input.emi && due > 0) {
+      const { months, interestRate } = input.emi;
+      const totalPayable = r2(due * (1 + (interestRate / 100) * (months / 12)));
+      const monthly = r2(totalPayable / months);
+      await tx.emiPlan.create({
+        data: {
+          tenantId: t,
+          saleId: sale.id,
+          partyId: party!.id,
+          principal: due,
+          downPayment: paid,
+          interestRate,
+          months,
+          monthly,
+          totalPayable,
+          installments: {
+            create: Array.from({ length: months }, (_, i) => ({
+              tenantId: t,
+              no: i + 1,
+              dueDate: addMonths(new Date(), i + 1),
+              amount:
+                i === months - 1
+                  ? r2(totalPayable - monthly * (months - 1))
+                  : monthly,
+            })),
+          },
+        },
+      });
+    }
+
+    if (input.delivery)
+      await this.createDelivery(tx, ctx, {
+        saleId: sale.id,
+        partyId: party?.id,
+        cash: input.emi ? 0 : due,
+        ...input.delivery,
+      });
+
+    await warnLow(tx, t, lines.map((l) => l.productId).filter(Boolean));
+    await audit(tx, ctx, 'SALE', 'sale', sale.id, `${sale.number} ₹${total}`);
+    return tx.sale.findUniqueOrThrow({
+      where: { id: sale.id },
+      include: { lines: true, party: true },
+    });
+  }
+
+  async createDelivery(
+    tx: Tx,
+    ctx: Ctx,
+    d: {
+      saleId?: string;
+      partyId?: string;
+      cash: number;
+      address: string;
+      lat?: number | null;
+      lng?: number | null;
+      driverId?: string | null;
+      force?: boolean;
+    },
+  ) {
+    const tenant = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+    });
+    if (d.driverId) await owned(tx, 'user', ctx.tenantId, d.driverId);
+    if (
+      !d.force &&
+      tenant.lat != null &&
+      tenant.lng != null &&
+      d.lat != null &&
+      d.lng != null
+    ) {
+      const km = distanceKm(tenant.lat, tenant.lng, d.lat, d.lng);
+      if (km > tenant.deliveryRadiusKm)
+        throw new BadRequestException(
+          `Ye pata ${km} km door hai, delivery radius ${tenant.deliveryRadiusKm} km hai`,
+        );
+    }
+    return tx.delivery.create({
+      data: {
+        tenantId: ctx.tenantId,
+        number: await nextNumber(tx, ctx.tenantId, 'DLV'),
+        saleId: d.saleId,
+        partyId: d.partyId,
+        driverId: d.driverId,
+        address: d.address,
+        lat: d.lat,
+        lng: d.lng,
+        cashToCollect: d.cash,
+        otp: otp(),
+        trackToken: randomBytes(18).toString('base64url'),
+        status: d.driverId ? 'ASSIGNED' : 'CREATED',
+        history: [
+          { status: 'CREATED', at: new Date().toISOString(), by: ctx.name },
+        ],
+      },
+    });
+  }
+
+  cancel(ctx: Ctx, id: string, reason?: string) {
+    return this.db.$transaction(async (tx) => {
+      const sale = await owned(tx, 'sale', ctx.tenantId, id);
+      const claim = await tx.sale.updateMany({
+        where: { id, status: { not: 'CANCELLED' } },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+      if (!claim.count)
+        throw new BadRequestException('Bill pehle hi cancel hai');
+      const lines = await tx.saleLine.findMany({ where: { saleId: id } });
+      for (const l of lines)
+        await this.restock(
+          tx,
+          ctx,
+          sale,
+          l,
+          r3(Number(l.quantity) - Number(l.returnedQty) + Number(l.freeQty)),
+          'CANCEL',
+        );
+      // whatever the customer paid on this bill, minus refunds already given, goes back
+      const pays = await tx.payment.findMany({
+        where: { tenantId: ctx.tenantId, saleId: id },
+      });
+      const net = r2(
+        pays.reduce(
+          (s, p) => s + (p.direction === 'IN' ? 1 : -1) * Number(p.amount),
+          0,
+        ),
+      );
+      if (net > 0)
+        await tx.payment.create({
+          data: {
+            tenantId: ctx.tenantId,
+            partyId: sale.partyId,
+            saleId: id,
+            direction: 'OUT',
+            amount: net,
+            note: 'Bill cancel',
+            userId: ctx.userId,
+          },
+        });
+      // khata money that had been set against this bill now settles the customer's other bills
+      const freed = r2(Number(sale.paid) - net);
+      if (freed > 0 && sale.partyId)
+        await allocate(tx, ctx.tenantId, sale.partyId, freed);
+      await tx.emiPlan.updateMany({
+        where: { tenantId: ctx.tenantId, saleId: id },
+        data: { status: 'CANCELLED' },
+      });
+      await tx.delivery.updateMany({
+        where: {
+          tenantId: ctx.tenantId,
+          saleId: id,
+          status: { not: 'DELIVERED' },
+        },
+        data: { status: 'CANCELLED' },
+      });
+      await audit(
+        tx,
+        ctx,
+        'CANCEL',
+        'sale',
+        id,
+        `${sale.number} ${reason ?? ''}`,
+      );
+      return { ok: true, refund: net };
+    });
+  }
+
+  private async restock(
+    tx: Tx,
+    ctx: Ctx,
+    sale: any,
+    line: any,
+    qty: number,
+    type: string,
+  ) {
+    if (!line.productId || qty <= 0) return;
+    const p = await tx.product.findUnique({ where: { id: line.productId } });
+    if (!p || p.tracking === 'SERVICE') return;
+    const batchNo = line.batchNo?.split(', ')[0] ?? '';
+    await addStock(
+      tx,
+      ctx,
+      {
+        productId: p.id,
+        warehouseId: sale.warehouseId,
+        batchNo,
+        type,
+        refId: sale.id,
+      },
+      qty,
+    );
+    if (line.serial)
+      await tx.serialUnit.updateMany({
+        where: { tenantId: ctx.tenantId, serial: line.serial, saleId: sale.id },
+        data: {
+          status: 'IN_STOCK',
+          saleId: null,
+          soldAt: null,
+          warrantyUntil: null,
+        },
+      });
+  }
+
+  giveBack(ctx: Ctx, saleId: string, body: unknown) {
+    const input = parse(
+      z.object({
+        lines: z
+          .array(
+            z.object({
+              lineId: zs.id,
+              qty: zs.qty,
+              damaged: z.boolean().optional(),
+            }),
+          )
+          .min(1),
+        refundMode: z.enum(['CASH', 'UPI', 'KHATA']).default('CASH'),
+        reason: zs.opt,
+      }),
+      body,
+    );
+    return this.db.$transaction(async (tx) => {
+      const sale = await owned(tx, 'sale', ctx.tenantId, saleId);
+      if (sale.status === 'CANCELLED')
+        throw new BadRequestException('Cancel bill par return nahi hota');
+      if (input.refundMode === 'KHATA' && !sale.partyId)
+        throw new BadRequestException(
+          'Khata ke liye customer wala bill chahiye',
+        );
+      let amount = 0;
+      const done: any[] = [];
+      for (const r of input.lines) {
+        const line = await tx.saleLine.findFirst({
+          where: { id: r.lineId, saleId },
+        });
+        if (!line) throw new BadRequestException('Item is bill mein nahi');
+        const claim = await tx.saleLine.updateMany({
+          where: {
+            id: line.id,
+            returnedQty: { lte: r3(Number(line.quantity) - r.qty) },
+          },
+          data: { returnedQty: { increment: r.qty } },
+        });
+        if (!claim.count)
+          throw new BadRequestException(
+            `${line.name}: itna wapas nahi ho sakta`,
+          );
+        amount = r2(
+          amount + (Number(line.total) / Number(line.quantity)) * r.qty,
+        );
+        if (!r.damaged)
+          await this.restock(tx, ctx, sale, line, r.qty, 'RETURN');
+        done.push({ ...r, name: line.name });
+      }
+      const returned = r2(Number(sale.returned) + amount);
+      let paid = Number(sale.paid);
+      // never hand back cash that was not received
+      const refund =
+        input.refundMode === 'KHATA'
+          ? 0
+          : r2(
+              Math.max(
+                0,
+                Math.min(amount, paid - (Number(sale.total) - returned)),
+              ),
+            );
+      if (refund > 0) {
+        paid = r2(paid - refund);
+        await tx.payment.create({
+          data: {
+            tenantId: ctx.tenantId,
+            partyId: sale.partyId,
+            saleId,
+            direction: 'OUT',
+            amount: refund,
+            method: input.refundMode,
+            note: 'Return',
+            userId: ctx.userId,
+          },
+        });
+      }
+      await tx.sale.update({
+        where: { id: saleId },
+        data: {
+          returned,
+          paid,
+          status: saleStatus(Number(sale.total), returned, paid),
+        },
+      });
+      const row = await tx.saleReturn.create({
+        data: {
+          tenantId: ctx.tenantId,
+          saleId,
+          amount,
+          refundMode: input.refundMode,
+          reason: input.reason,
+          lines: done,
+          userId: ctx.userId,
+        },
+      });
+      await audit(
+        tx,
+        ctx,
+        'RETURN',
+        'sale',
+        saleId,
+        `${sale.number} ₹${amount}`,
+      );
+      return { ...row, refund };
+    });
+  }
+
+  /** Money received from a customer (khata, bill or EMI). */
+  async receive(
+    tx: Tx,
+    ctx: Ctx,
+    p: {
+      partyId: string;
+      amount: number;
+      method: string;
+      reference?: string | null;
+      saleId?: string;
+      note?: string;
+    },
+  ) {
+    await tx.payment.create({
+      data: {
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        partyId: p.partyId,
+        saleId: p.saleId,
+        amount: p.amount,
+        method: p.method,
+        reference: p.reference,
+        note: p.note,
+      },
+    });
+    await allocate(tx, ctx.tenantId, p.partyId, p.amount, p.saleId);
+  }
+}

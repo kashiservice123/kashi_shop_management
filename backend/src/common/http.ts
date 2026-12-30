@@ -1,0 +1,66 @@
+import {
+  ArgumentsHost,
+  CallHandler,
+  Catch,
+  ExecutionContext,
+  HttpException,
+  Injectable,
+  Logger,
+  NestInterceptor,
+  ExceptionFilter,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { map } from 'rxjs';
+
+const HIDDEN = new Set(['passwordHash', 'tokenVersion', 'comms']);
+
+/** Decimal to number, and never leak secrets. */
+export function clean(v: any): any {
+  if (v === null || typeof v !== 'object') return v;
+  if (v instanceof Date) return v;
+  if (Prisma.Decimal.isDecimal(v)) return Number(v);
+  if (Array.isArray(v)) return v.map(clean);
+  const out: Record<string, any> = {};
+  for (const [k, val] of Object.entries(v))
+    if (!HIDDEN.has(k)) out[k] = clean(val);
+  return out;
+}
+
+@Injectable()
+export class CleanInterceptor implements NestInterceptor {
+  intercept(_: ExecutionContext, next: CallHandler) {
+    return next.handle().pipe(map(clean));
+  }
+}
+
+@Catch()
+export class ErrorFilter implements ExceptionFilter {
+  private readonly log = new Logger('Error');
+  catch(e: any, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse();
+    let status = 500;
+    let message = 'Server mein dikkat aayi';
+    if (e instanceof HttpException) {
+      status = e.getStatus();
+      const body = e.getResponse() as any;
+      message =
+        typeof body === 'string' ? body : [body.message].flat().join(', ');
+    } else if (e?.code === 'P2002') {
+      status = 409;
+      message = `Ye pehle se maujood hai (${[e.meta?.target]
+        .flat()
+        .filter((x: string) => x !== 'tenantId')
+        .join(', ')})`;
+    } else if (e?.code === 'P2025') {
+      status = 404;
+      message = 'Record nahi mila';
+    } else if (e?.code === 'P2003') {
+      status = 409;
+      message = 'Ye record kahin aur use ho raha hai';
+    } else if (e?.status && e.status < 500) {
+      status = e.status;
+      message = e.message;
+    } else this.log.error(e?.stack ?? e);
+    res.status(status).json({ statusCode: status, message });
+  }
+}
