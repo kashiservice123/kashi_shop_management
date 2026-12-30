@@ -61,6 +61,13 @@ describe('KSM API', () => {
   };
 
   beforeAll(async () => {
+    // tests write rubbish data: never let them reach the real (Supabase) database in .env
+    const host = new URL(process.env.DATABASE_URL ?? 'postgresql://unset')
+      .hostname;
+    if (!['localhost', '127.0.0.1'].includes(host))
+      throw new Error(
+        'Test sirf local database par: DATABASE_URL aur DIRECT_URL set karein',
+      );
     const mod = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -76,6 +83,13 @@ describe('KSM API', () => {
     }
   });
   afterAll(() => app.close());
+
+  it('keeps every table closed to the Supabase public API', async () => {
+    const open = await db.$queryRaw<{ relname: string }[]>`
+      SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity`;
+    expect(open).toEqual([]);
+  });
 
   it('rejects anonymous and wrong-password requests', async () => {
     await api().get('/r/products').expect(401);

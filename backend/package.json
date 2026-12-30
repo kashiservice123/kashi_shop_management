@@ -15,7 +15,8 @@
     "test": "jest --config ./test/jest-e2e.json --runInBand",
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy",
-    "db:migrate": "prisma migrate dev"
+    "db:migrate": "prisma migrate dev",
+    "seed:demo": "nest build && node dist/seed-demo.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -24,6 +25,8 @@
     "@nestjs/schedule": "^6.0.0",
     "@nestjs/throttler": "^6.4.0",
     "@prisma/client": "^6.19.0",
+    "@supabase/server": "^1.10.0",
+    "@supabase/supabase-js": "^2.121.0",
     "cookie-parser": "^1.4.7",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",

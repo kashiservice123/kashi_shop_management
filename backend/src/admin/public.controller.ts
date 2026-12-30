@@ -14,6 +14,7 @@ import { Public } from '../common/auth';
 import { Db } from '../common/db';
 import { parse, zs } from '../common/util';
 import { BUSINESS_GROUPS } from '../catalog/business-types';
+import { DEMO_DOMAIN, DEMO_PASSWORD } from '../demo';
 import { readSite } from './site';
 
 @Controller('public')
@@ -39,6 +40,29 @@ export class PublicController {
   @Get('site')
   site() {
     return readSite(this.db);
+  }
+
+  /** Ready-made logins for trying the app; only when DEMO_LOGINS=true is set on the server. */
+  @Get('demo-logins')
+  async demoLogins() {
+    if (process.env.DEMO_LOGINS !== 'true') return [];
+    const users = await this.db.user.findMany({
+      where: { email: { endsWith: DEMO_DOMAIN }, deletedAt: null },
+      select: {
+        name: true,
+        role: true,
+        email: true,
+        tenant: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return users.map((u) => ({
+      name: u.name,
+      role: u.role,
+      login: u.email,
+      shop: u.tenant?.name ?? 'Platform',
+      password: DEMO_PASSWORD,
+    }));
   }
 
   @Get('plans')
