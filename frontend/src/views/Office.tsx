@@ -1,12 +1,13 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Bars } from "@/components/charts";
 import { DataView } from "@/components/DataView";
 import MapView from "@/components/MapView";
 import { Action, Btn, Card, Empty, Field, Form, Loading, SearchBox, Stat, Tabs, Tag, useData, useRun, useToast } from "@/components/ui";
-import { api, date, dateTime, downloadCsv, inr, todayStr, waLink } from "@/lib/api";
+import { limit, PLAN_COPY } from "@/lib/plans";
+import { api, date, dateTime, downloadCsv, inr, rupees, todayStr, waLink } from "@/lib/api";
 import { CollectButton } from "@/lib/views";
 import { MODULE_LABELS } from "@/lib/nav";
 
@@ -392,7 +393,7 @@ export function MyPlan() {
     <>
       <div className="stats">
         <Stat label="Plan" value={shop.plan} hint={<Tag>{shop.subStatus}</Tag>} />
-        <Stat label="Din baki" value={Math.max(0, left)} hint={date(shop.periodEnd)} tone={left < 7 ? "warn" : "good"} />
+        <Stat label="Din baki" value={left > 3650 ? "Hamesha" : Math.max(0, left)} hint={left > 3650 ? "Free plan" : date(shop.periodEnd)} tone={left < 7 ? "warn" : "good"} />
         <Stat label="Staff" value={usage.staff} />
         <Stat label="Branch / godown" value={`${usage.branches} / ${usage.warehouses}`} />
       </div>
@@ -406,10 +407,11 @@ export function MyPlan() {
       </div>
       <div className="plans">
         {plans.map((p: any) => (
-          <Card key={p.id} title={p.name} className={p.name === shop.plan ? "on" : ""}>
-            <p className="price">{inr(amount(Number(p.price)))}<small> / {yearly === "1" ? "saal" : "mahina"}</small></p>
-            <p>{p.branches > 100 ? "Unlimited" : p.branches} branch · {p.staff > 500 ? "unlimited" : p.staff} staff · {p.warehouses > 100 ? "unlimited" : p.warehouses} godown</p>
-            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), "Invoice ban gaya. Payment karke UTR bharein.")) && reload()}>Ye plan lo</Btn>
+          <Card key={p.id} title={p.name} className={`price-card ${p.name.toLowerCase()} ${p.name === shop.plan ? "on" : ""}`}>
+            <p className="price">{rupees(amount(Number(p.price)))}<small> / {yearly === "1" ? "saal" : "mahina"}</small></p>
+            <p className="limits">{limit(p.branches)} branch · {limit(p.staff)} staff · {limit(p.warehouses)} godown</p>
+            <ul>{PLAN_COPY[p.name]?.points.map((x) => <li key={x}><Check size={15} />{x}</li>)}</ul>
+            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), Number(p.price) || addons.length ? "Invoice ban gaya. Payment karke UTR bharein." : "Free plan chalu ho gaya")) && (Number(p.price) || addons.length ? reload() : location.reload())}>{p.name === shop.plan && shop.subStatus !== "TRIAL" ? "Renew karein" : "Ye plan lo"}</Btn>
           </Card>
         ))}
       </div>

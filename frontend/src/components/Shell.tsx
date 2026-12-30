@@ -3,7 +3,7 @@
 import {
   AlarmClock, ArrowLeftRight, Banknote, BarChart3, Bell, Boxes, Building2, CalendarCheck, CalendarClock, ChefHat, ClipboardCheck, ClipboardList, CreditCard, Factory, FileText,
   Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, ShoppingCart, Store,
-  Truck, Undo2, UserCog, Users, Wallet, Warehouse, Wrench, X, AlertTriangle, PiggyBank, Percent, Tags, KeyRound,
+  Truck, Undo2, UserCog, Users, Wallet, Warehouse, Wrench, X, AlertTriangle, PiggyBank, Percent, Tags, KeyRound, ChevronDown, Lock, PanelLeft, Plus, Search,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,6 +21,8 @@ import * as office from "@/views/Office";
 import Portal from "@/views/Portal";
 import * as service from "@/views/Service";
 import * as stock from "@/views/Stock";
+import { Mark } from "./Logo";
+import ThemeSwitch from "./ThemeSwitch";
 import { ResourcePage } from "./ResourcePage";
 import { Loading, useData } from "./ui";
 
@@ -34,7 +36,7 @@ const ICONS: Record<string, LucideIcon> = {
   sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users,
 };
 
-export type Me = { user: { id: string; name: string; role: string }; modules: string[]; shop: any };
+export type Me = { user: { id: string; name: string; role: string }; modules: string[]; locked?: string[]; shop: any };
 
 function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: () => void }) {
   const views = resourceViews(me.shop?.businessType ?? "");
@@ -129,10 +131,15 @@ function Alerts() {
   );
 }
 
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
+
 export default function Shell({ module }: { module: string }) {
   const router = useRouter();
   const { data: me, error, reload } = useData<Me>("/auth/me");
   const [drawer, setDrawer] = useState(false);
+  const [rail, setRail] = useState(false);
+  const [q, setQ] = useState("");
+  const [closed, setClosed] = useState<string[]>([]);
   const menu = me ? menuFor(me.user.role, me.modules) : [];
   const current = menu.includes(module) ? module : menu[0];
 
@@ -142,51 +149,124 @@ export default function Shell({ module }: { module: string }) {
   useEffect(() => {
     if (me && current && current !== module) router.replace(`/app/${current}`);
     setDrawer(false);
+    setQ("");
   }, [me, current, module, router]);
+  useEffect(() => {
+    try {
+      setRail(localStorage.getItem("ksm-rail") === "1");
+      setClosed(JSON.parse(localStorage.getItem("ksm-closed") ?? "[]"));
+    } catch {
+      /* private window: the menu just starts open */
+    }
+  }, []);
+  const remember = (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* nothing to do without storage */
+    }
+  };
 
   if (!me) return <div className="boot"><Loading /></div>;
   const left = me.shop ? Math.ceil((new Date(me.shop.periodEnd).getTime() - Date.now()) / 86_400_000) : 0;
+  const forever = left > 3650;
+  const trial = me.shop?.subStatus === "TRIAL";
+  const locked = me.locked ?? [];
   const logout = () => api("/auth/logout", {}).finally(() => location.assign("/login"));
   const link = (m: string) => {
     const Icon = ICONS[m] ?? Building2;
     return (
-      <Link key={m} href={`/app/${m}`} aria-current={m === current ? "page" : undefined}>
-        <Icon size={19} />
+      <Link key={m} href={`/app/${m}`} title={MODULE_LABELS[m]} aria-current={m === current ? "page" : undefined}>
+        <Icon size={18} strokeWidth={1.9} />
         <span>{MODULE_LABELS[m]}</span>
       </Link>
     );
   };
+  const lockedLink = (m: string) => {
+    const Icon = ICONS[m] ?? Building2;
+    return (
+      <Link key={m} href="/app/myplan" className="locked" title={`${MODULE_LABELS[m]}: bade plan mein`}>
+        <Icon size={18} strokeWidth={1.9} />
+        <span>{MODULE_LABELS[m]}</span>
+        <Lock className="lock" />
+      </Link>
+    );
+  };
+  const hit = (m: string) => (MODULE_LABELS[m] ?? "").toLowerCase().includes(q.trim().toLowerCase());
+  const group = GROUPS.find(([, list]) => list.includes(current ?? ""))?.[0] || "Home";
   const tabs = ["home", "pos", "stock", "bills", "tracking", "jobs", "portal", "shop", "sahome", "sashops", "sasubs"].filter((m) => menu.includes(m)).slice(0, 4);
+  const wide = rail && !drawer;
 
   return (
-    <div className="shell">
+    <div className={`shell ${wide ? "rail" : ""}`}>
       <aside className={drawer ? "open" : ""}>
         <div className="brand">
-          <img src={me.shop?.logo || "/icons/icon-192.png"} alt="" width={38} height={38} />
-          <div><b>KashiShop</b><small>{me.shop?.name ?? "Platform admin"}</small></div>
+          {me.shop?.logo ? <img src={me.shop.logo} alt="" width={36} height={36} /> : <Mark />}
+          <div><b>{me.shop?.name ?? "KashiShop"}</b><small>{me.shop?.businessType ?? "Platform admin"}</small></div>
           <button type="button" className="icon-btn close" aria-label="Menu band" onClick={() => setDrawer(false)}><X size={18} /></button>
         </div>
+        {menu.length > 6 && (
+          <label className="side-search">
+            <Search size={14} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Menu dhundhein" aria-label="Menu dhundhein" />
+          </label>
+        )}
         <nav aria-label="Modules">
           {GROUPS.map(([title, list]) => {
-            const items = list.filter((m) => menu.includes(m));
-            return items.length ? (
-              <div key={title}>
-                {title && <h3>{title}</h3>}
-                {items.map(link)}
+            const items = list.filter((m) => menu.includes(m) && hit(m));
+            const shut = list.filter((m) => locked.includes(m) && !menu.includes(m) && hit(m));
+            if (!items.length && !shut.length) return null;
+            // searching, the icon rail and the current page always show their items
+            const open = !title || wide || !!q || !closed.includes(title) || list.includes(current ?? "");
+            return (
+              <div key={title || "top"}>
+                {title && (
+                  <button
+                    type="button" className="nav-head" aria-expanded={open}
+                    onClick={() => {
+                      const next = closed.includes(title) ? closed.filter((t) => t !== title) : [...closed, title];
+                      setClosed(next);
+                      remember("ksm-closed", JSON.stringify(next));
+                    }}
+                  >
+                    {title}
+                    <ChevronDown size={13} />
+                  </button>
+                )}
+                {open && items.map(link)}
+                {open && shut.map(lockedLink)}
               </div>
-            ) : null;
+            );
           })}
         </nav>
-        <button type="button" className="logout" onClick={logout}><LogOut size={18} /> Logout</button>
+        <div className="side-foot">
+          {me.shop && menu.includes("myplan") && (
+            <Link href="/app/myplan" className="plan-card">
+              <b><span>{me.shop.plan} plan</span><span>{trial ? "Trial" : ""}</span></b>
+              <small>{forever ? "Hamesha free" : me.shop.subStatus === "EXPIRED" ? "Khatam ho gaya" : `${Math.max(0, left)} din baki`}</small>
+              {!forever && <i><u style={{ width: `${Math.min(100, Math.max(4, (left / (trial ? 14 : me.shop.yearly ? 365 : 30)) * 100))}%` }} /></i>}
+            </Link>
+          )}
+          <div className="user">
+            <span className="avatar">{initials(me.user.name)}</span>
+            <div><b>{me.user.name}</b><small>{me.user.role.toLowerCase()}</small></div>
+            <button type="button" className="logout" onClick={logout} aria-label="Logout" title="Logout"><LogOut size={17} /></button>
+          </div>
+        </div>
       </aside>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <div className="main">
         <header className="top">
-          <button type="button" className="icon-btn burger" aria-label="Menu" onClick={() => setDrawer(true)}><Menu size={20} /></button>
-          <h1>{MODULE_LABELS[current] ?? ""}</h1>
+          <button type="button" className="icon-btn burger" aria-label="Menu" onClick={() => setDrawer(true)}><Menu size={19} /></button>
+          <button type="button" className="icon-btn wide-only" aria-label="Menu chhota ya bada karein" aria-pressed={rail} onClick={() => (setRail(!rail), remember("ksm-rail", rail ? "0" : "1"))}><PanelLeft size={18} /></button>
+          <div className="title">
+            <small>{group}</small>
+            <h1>{MODULE_LABELS[current] ?? ""}</h1>
+          </div>
           <span className="grow" />
+          {menu.includes("pos") && current !== "pos" && <Link href="/app/pos" className="btn primary wide-only"><Plus size={16} /> Naya bill</Link>}
+          <ThemeSwitch />
           {me.shop && <Alerts />}
-          <div className="who"><b>{me.user.name}</b><small>{me.user.role}</small></div>
         </header>
         {me.shop && (me.shop.subStatus === "EXPIRED" || left <= 5) && (
           <p className="ribbon">
@@ -200,7 +280,7 @@ export default function Shell({ module }: { module: string }) {
       </div>
       <nav className="bottom" aria-label="Shortcuts">
         {tabs.map(link)}
-        <button type="button" onClick={() => setDrawer(true)}><Menu size={19} /><span>Sab</span></button>
+        <button type="button" onClick={() => setDrawer(true)}><Menu size={18} /><span>Sab</span></button>
       </nav>
     </div>
   );

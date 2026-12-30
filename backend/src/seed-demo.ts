@@ -75,7 +75,7 @@ async function register(
     email: email(who),
     phone,
     password: DEMO_PASSWORD,
-    plan: 'Enterprise',
+    plan: 'Gold',
     address: 'Lanka, Varanasi',
   });
   return client(await login(who));
@@ -938,7 +938,7 @@ async function mainShop(db: Db) {
     message: 'Pichhle mahine ka 2500 baki hai',
   });
   await owner.post('/account/plan', {
-    plan: 'Enterprise',
+    plan: 'Gold',
     addons: ['gps', 'wa'],
     reference: 'UTR-DEMO-5521',
   });

@@ -65,3 +65,6 @@ export function parseCsv(text: string): Record<string, string>[] {
   const keys = head.map((k) => k.replace(/^\uFEFF/, "").trim());
   return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
 }
+
+/** Plan prices are whole rupees. */
+export const rupees = (n: unknown) => `₹${Number(n).toLocaleString("en-IN")}`;

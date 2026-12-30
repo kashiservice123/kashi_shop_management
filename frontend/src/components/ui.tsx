@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Search, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Search, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, FormEvent, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -169,6 +169,16 @@ export function useOptions(path?: string) {
   return list.map((x) => ({ value: x.id as string, label: [x.name, x.phone ?? x.sku].filter(Boolean).join(" · ") }));
 }
 
+function Password(p: React.InputHTMLAttributes<HTMLInputElement>) {
+  const [show, setShow] = useState(false);
+  return (
+    <span className="secret">
+      <input {...p} type={show ? "text" : "password"} />
+      <button type="button" onClick={() => setShow(!show)} aria-label={show ? "Chhupayein" : "Dikhayein"}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+    </span>
+  );
+}
+
 function FieldInput({ f, value, set }: { f: Field; value: any; set: (v: any) => void }) {
   const remote = useOptions(f.from);
   const suggest = f.type === "suggest";
@@ -197,6 +207,7 @@ function FieldInput({ f, value, set }: { f: Field; value: any; set: (v: any) => 
     );
   } else if (f.type === "textarea") input = <textarea rows={3} {...common} />;
   else if (f.type === "check") input = <input id={id} type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} />;
+  else if (f.type === "password") input = <Password {...common} />;
   else input = <input {...common} type={f.type ?? "text"} step={f.type === "number" ? "any" : undefined} />;
   return (
     <label htmlFor={id} className={`field ${f.half ? "half" : ""} ${f.type === "check" ? "check" : ""}`}>

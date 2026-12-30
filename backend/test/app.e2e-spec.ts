@@ -76,8 +76,8 @@ describe('KSM API', () => {
     await app.init();
     db = app.get(Db);
     for (const p of [
-      { name: 'Basic', price: 299, branches: 1, staff: 3, warehouses: 1 },
-      { name: 'Business', price: 799, branches: 3, staff: 15, warehouses: 3 },
+      { name: 'Free', price: 0, branches: 1, staff: 2, warehouses: 1 },
+      { name: 'Silver', price: 799, branches: 3, staff: 15, warehouses: 3 },
     ]) {
       await db.plan.upsert({ where: { name: p.name }, create: p, update: {} });
     }
@@ -437,7 +437,7 @@ describe('KSM API', () => {
       }),
     );
     await ok(cashier.get('/reports/profit'));
-    await cashier.post('/account/plan', { plan: 'Basic' }).expect(403);
+    await cashier.post('/account/plan', { plan: 'Free' }).expect(403);
     await cashier.get('/admin/stats').expect(403);
     await owner
       .post('/staff', {
@@ -447,7 +447,7 @@ describe('KSM API', () => {
         role: 'SUPERADMIN',
       })
       .expect(403);
-    // Business plan allows 3 warehouses; registration made one
+    // Silver plan allows 3 warehouses; registration made one
     await ok(
       owner.post('/r/warehouses', { name: 'G2', type: 'General Warehouse' }),
     );
@@ -486,7 +486,7 @@ describe('KSM API', () => {
     await cust.get('/sales').expect(403);
 
     const invoice = await ok(
-      owner.post('/account/plan', { plan: 'Business', yearly: true }),
+      owner.post('/account/plan', { plan: 'Silver', yearly: true }),
     );
     expect(invoice.amount).toBe(7990);
     await db.user.create({
@@ -686,7 +686,21 @@ describe('KSM API', () => {
     });
     await ok(owner.get('/r/products'));
     await owner.post('/r/products', { name: 'x', sku: 'x' }).expect(403);
-    await ok(owner.post('/account/plan', { plan: 'Basic' }));
+    // the Free plan needs no payment, and opens only what Free includes
+    await ok(owner.post('/account/plan', { plan: 'Free' }));
+    const free = await ok(owner.get('/auth/me'));
+    expect(free.shop).toMatchObject({ plan: 'Free', subStatus: 'ACTIVE' });
+    expect(free.modules).toContain('pos');
+    expect(free.modules).not.toContain('emi');
+    expect(free.locked).toContain('delivery');
+    await owner.get('/reports/gst').expect(403);
+    await owner.get('/emi').expect(403);
+    // an add-on opens its own screens on top of the plan
+    await db.tenant.update({
+      where: { id: me.shop.id },
+      data: { addons: ['gps'] },
+    });
+    expect((await ok(owner.get('/auth/me'))).modules).toContain('delivery');
   });
 
   it('pays agent commission only up to what is owed', async () => {

@@ -21,7 +21,7 @@ model Tenant {
   lat                  Float?
   lng                  Float?
   deliveryRadiusKm     Float                 @default(10)
-  plan                 String                @default("Business")
+  plan                 String                @default("Silver")
   addons               String[]              @default([])
   yearly               Boolean               @default(false)
   subStatus            String                @default("TRIAL")

@@ -2,9 +2,9 @@ import type { PrismaClient } from '@prisma/client';
 import * as passwords from './common/password';
 
 const PLANS = [
-  { name: 'Basic', price: 299, branches: 1, staff: 3, warehouses: 1, sort: 1 },
+  { name: 'Free', price: 0, branches: 1, staff: 2, warehouses: 1, sort: 1 },
   {
-    name: 'Business',
+    name: 'Silver',
     price: 799,
     branches: 3,
     staff: 15,
@@ -12,7 +12,7 @@ const PLANS = [
     sort: 2,
   },
   {
-    name: 'Enterprise',
+    name: 'Gold',
     price: 1999,
     branches: 999,
     staff: 999,

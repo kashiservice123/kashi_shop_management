@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import * as jwt from 'jsonwebtoken';
 import { Db } from './db';
 import { ALL_MODULES, DEFAULT_ROLES } from './permissions';
+import { planModules } from './plans';
 
 export type Ctx = {
   userId: string;
@@ -124,7 +125,7 @@ export class AuthGuard implements CanActivate {
       partyId: user.partyId,
       modules: effectiveModules(
         user.role,
-        t?.modules ?? [],
+        t ? planModules(t) : [],
         (t?.roles as Record<string, string[]>) ?? {},
       ),
     };

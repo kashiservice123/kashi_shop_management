@@ -11,6 +11,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { PLAN_NAMES } from '../common/plans';
 import { audit, notify } from '../common/audit';
 import {
   AlwaysWritable,
@@ -36,7 +37,7 @@ const register = z.object({
     .trim()
     .regex(/^\+?\d{10,13}$/, 'sahi mobile number likhein'),
   password,
-  plan: z.enum(['Basic', 'Business', 'Enterprise']).default('Business'),
+  plan: z.enum(PLAN_NAMES).default('Silver'),
   address: zs.opt,
 });
 
@@ -181,6 +182,11 @@ export class AuthController {
         partyId: ctx.partyId,
       },
       modules: ctx.modules,
+      // shown with a lock to the owner, so they know what a bigger plan adds
+      locked:
+        shop && ctx.role === 'OWNER'
+          ? shop.modules.filter((m) => !ctx.modules.includes(m))
+          : [],
       shop,
     };
   }

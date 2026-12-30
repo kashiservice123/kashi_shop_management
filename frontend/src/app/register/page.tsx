@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import AuthLayout from "@/components/AuthLayout";
 import { Btn, Form, Loading, SearchBox, useData, useRun } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, rupees } from "@/lib/api";
+import { PLAN_COPY } from "@/lib/plans";
 
 export default function Register() {
   const router = useRouter();
@@ -12,18 +14,18 @@ export default function Register() {
   const { data: groups, error } = useData<any[]>("/public/business-types");
   const [type, setType] = useState("");
   const [q, setQ] = useState("");
-  const [plan, setPlan] = useState("Business");
+  const [plan, setPlan] = useState("Silver");
   useEffect(() => {
-    const p = new URLSearchParams(location.search).get("plan");
-    if (p && ["Basic", "Business", "Enterprise"].includes(p)) setPlan(p);
+    const query = new URLSearchParams(location.search);
+    setType(query.get("type") ?? "");
+    const p = query.get("plan");
+    if (p && ["Free", "Silver", "Gold"].includes(p)) setPlan(p);
   }, []);
+  const { data: price } = useData<any>("/public/plans");
   const custom = q.trim();
 
   return (
-    <div className="auth">
-      <div className="card wide">
-        <Link href="/" className="logo">KashiShop<span>Management</span></Link>
-        <h1>{type ? type : "Aapka kaam kya hai?"}</h1>
+    <AuthLayout wide title={type || "Aapka kaam kya hai?"} hint={type ? "Bas thodi jaankari, phir aapki dukaan taiyar." : "Apna business chunein. Screen usi hisab se banegi."}>
         {!type ? (
           <>
             <SearchBox value={q} onChange={setQ} placeholder="Kirana, medical, mobile, godown, agency..." />
@@ -45,16 +47,25 @@ export default function Register() {
         ) : (
           <>
             <button type="button" className="link" onClick={() => setType("")}>← Type badlein</button>
-            <Form label="Dukaan banayein" submit={(v) => run(async () => (await api("/auth/register", { ...v, businessType: type }), router.replace("/app")), "Swagat hai!")} fields={[
+            <div className="plan-pick" role="radiogroup" aria-label="Plan">
+              {(price?.plans ?? []).map((p: any) => (
+                <button key={p.id} type="button" role="radio" aria-checked={plan === p.name} onClick={() => setPlan(p.name)}>
+                  <b>{p.name}</b>
+                  <span>{rupees(p.price)}<small> / mahina</small></span>
+                  <small>{PLAN_COPY[p.name]?.line}</small>
+                </button>
+              ))}
+            </div>
+            <p className="hint">Pehle 14 din har plan mein saare feature free.</p>
+            <Form label="Dukaan banayein" submit={(v) => run(async () => (await api("/auth/register", { ...v, plan, businessType: type }), router.replace("/app")), "Swagat hai!")} fields={[
               { name: "shopName", label: "Dukaan / business ka naam", required: true },
               { name: "ownerName", label: "Aapka naam", required: true, half: true }, { name: "phone", label: "Mobile", type: "tel", required: true, half: true },
               { name: "email", label: "Email", type: "email", required: true, half: true }, { name: "password", label: "Password (8+)", type: "password", required: true, half: true },
-              { name: "plan", label: "Plan (14 din free)", type: "select", options: ["Basic", "Business", "Enterprise"], def: plan }, { name: "address", label: "Pata", type: "textarea" },
+              { name: "address", label: "Pata", type: "textarea" },
             ]} />
           </>
         )}
-        <p>Pehle se account hai? <Link href="/login">Login</Link></p>
-      </div>
-    </div>
+      <p>Pehle se account hai? <Link href="/login">Login</Link></p>
+    </AuthLayout>
   );
 }

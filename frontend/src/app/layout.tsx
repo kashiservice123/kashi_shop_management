@@ -1,10 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Mukta } from "next/font/google";
+import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import Pwa from "@/components/Pwa";
 import { ToastProvider } from "@/components/ui";
 import "./globals.css";
+import "./site.css";
 
-const mukta = Mukta({ subsets: ["latin", "devanagari"], weight: ["400", "600", "700", "800"], display: "swap", variable: "--font" });
+const body = Inter({ subsets: ["latin"], display: "swap", variable: "--font" });
+const display = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["600", "700", "800"], display: "swap", variable: "--display" });
 
 export const metadata: Metadata = {
   title: "KashiShopManagement",
@@ -13,12 +15,14 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "KashiShop", statusBarStyle: "black-translucent" },
   icons: { icon: "/icons/icon-192.png", apple: "/icons/apple-180.png" },
 };
-export const viewport: Viewport = { themeColor: "#0f565b", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#111233", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="hi-Latn" className={mukta.variable}>
+    <html lang="hi-Latn" className={`${body.variable} ${display.variable}`} suppressHydrationWarning>
       <body>
+        {/* before the first paint, so a saved theme does not flash */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('ksm-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}" }} />
         <ToastProvider>
           {children}
           <Pwa />

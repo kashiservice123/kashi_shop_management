@@ -13,6 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { limitPlan } from '../common/plans';
 import { audit } from '../common/audit';
 import { type Ctx, Me } from '../common/auth';
 import { Db } from '../common/db';
@@ -174,7 +175,7 @@ export class ResourceController {
         where: { id: ctx.tenantId },
       });
       const plan = await this.db.plan.findUnique({
-        where: { name: tenant.plan },
+        where: { name: limitPlan(tenant) },
       });
       const extra =
         r.limit === 'branches' && tenant.addons.includes('br') ? 1 : 0;

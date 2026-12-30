@@ -13,6 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { limitPlan, planModules } from '../common/plans';
 import * as passwords from '../common/password';
 import { audit } from '../common/audit';
 import { type Ctx, Me, Perm, PLATFORM_ROLES, Roles } from '../common/auth';
@@ -106,7 +107,7 @@ export class StaffController {
     const tenant = await this.checkRole(ctx, b.role, b.partyId, b.agentId);
     if (!['CUSTOMER', 'SUPPLIER', 'AGENT'].includes(b.role)) {
       const plan = await this.db.plan.findUnique({
-        where: { name: tenant.plan },
+        where: { name: limitPlan(tenant) },
       });
       const used = await this.db.user.count({
         where: {
@@ -234,7 +235,7 @@ export class StaffController {
     });
     return {
       groups: MODULES,
-      enabled: t.modules,
+      enabled: planModules(t),
       roles: { ...DEFAULT_ROLES, ...(t.roles as object) },
       defaults: Object.keys(DEFAULT_ROLES),
     };

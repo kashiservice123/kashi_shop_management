@@ -8,11 +8,12 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { PLAN_MODULES } from '../common/plans';
 import { audit } from '../common/audit';
 import { AlwaysWritable, type Ctx, Me, Perm, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import { ALL_MODULES } from '../common/permissions';
-import { nextNumber, parse, r2, zs } from '../common/util';
+import { nextNumber, parse, r2, zs, addMonths } from '../common/util';
 
 @Controller('account')
 export class AccountController {
@@ -137,7 +138,7 @@ export class AccountController {
       ]);
     return {
       shop,
-      plans,
+      plans: plans.map((p) => ({ ...p, modules: PLAN_MODULES[p.name] ?? [] })),
       addons,
       invoices,
       usage: { staff, branches, warehouses },
@@ -174,6 +175,32 @@ export class AccountController {
       .reduce((t, a) => t + Number(a.price), 0);
     const amount = r2((b.yearly ? monthly * 10 : monthly) + once); // yearly: 2 months free
     return this.db.$transaction(async (tx) => {
+      // nothing to pay, so there is nothing to wait for
+      if (!amount) {
+        await tx.subscriptionInvoice.updateMany({
+          where: { tenantId: ctx.tenantId, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+        await tx.tenant.update({
+          where: { id: ctx.tenantId },
+          data: {
+            plan: plan.name,
+            addons: [],
+            yearly: false,
+            subStatus: 'ACTIVE',
+            periodEnd: addMonths(new Date(), 1200),
+          },
+        });
+        await audit(
+          tx,
+          ctx,
+          'PLAN_CHANGE',
+          'subscription',
+          ctx.tenantId,
+          plan.name,
+        );
+        return { free: true };
+      }
       await tx.subscriptionInvoice.updateMany({
         where: { tenantId: ctx.tenantId, status: 'PENDING' },
         data: { status: 'CANCELLED' },

@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
+import { PLAN_MODULES } from '../common/plans';
 import { notify } from '../common/audit';
 import { Public } from '../common/auth';
 import { Db } from '../common/db';
@@ -67,11 +68,12 @@ export class PublicController {
 
   @Get('plans')
   async plans() {
+    const plans = await this.db.plan.findMany({
+      where: { active: true },
+      orderBy: { sort: 'asc' },
+    });
     return {
-      plans: await this.db.plan.findMany({
-        where: { active: true },
-        orderBy: { sort: 'asc' },
-      }),
+      plans: plans.map((p) => ({ ...p, modules: PLAN_MODULES[p.name] ?? [] })),
       addons: await this.db.addon.findMany({ where: { active: true } }),
     };
   }

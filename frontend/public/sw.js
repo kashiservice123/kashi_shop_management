@@ -1,4 +1,4 @@
-const CACHE = "ksm-v1";
+const CACHE = "ksm-v3";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {

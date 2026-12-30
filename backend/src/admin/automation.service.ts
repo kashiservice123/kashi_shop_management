@@ -3,7 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { CommsService, type CommsSettings } from '../comms/comms.service';
 import { notify } from '../common/audit';
 import { Db } from '../common/db';
-import { addDays, startOfDay, today } from '../common/util';
+import { addDays, startOfDay, today, addMonths } from '../common/util';
 
 /** The "auto mode": expiry, reminders and status flips happen without anyone pressing a button. */
 @Injectable()
@@ -73,6 +73,19 @@ export class AutomationService implements OnApplicationBootstrap {
     this.running = true;
     try {
       const day = today();
+      // a finished trial on the Free plan simply carries on, free
+      await this.db.tenant.updateMany({
+        where: {
+          plan: 'Free',
+          subStatus: 'TRIAL',
+          periodEnd: { lt: new Date() },
+        },
+        data: {
+          subStatus: 'ACTIVE',
+          addons: [],
+          periodEnd: addMonths(new Date(), 1200),
+        },
+      });
       // three days of grace after the paid period ends
       const expired = await this.db.tenant.updateMany({
         where: {
