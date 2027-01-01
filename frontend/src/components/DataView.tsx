@@ -118,7 +118,7 @@ export function DataView<T extends { id?: string }>({ rows, columns, status, tot
         actions={actions}
         sort={sort}
         onSort={(key) => setSort((s) => ({ key, dir: s?.key === key && s.dir === "asc" ? "desc" : "asc" }))}
-        empty={rows.length ? "Is filter mein kuch nahi" : (empty ?? "Abhi kuch nahi hai")}
+        empty={rows.length ? "Is khoj ya filter mein kuch nahi mila. Filter hatakar dekhein." : (empty ?? "Abhi yahan kuch nahi hai. Naya kaam hote hi yahan dikhega.")}
       />
       {pages > 1 && (
         <nav className="pager">

@@ -37,7 +37,11 @@ const party = o({
   kind: z.enum(['RETAIL', 'WHOLESALE', 'AGENCY', 'BUSINESS']).optional(),
   name: text,
   phone: opt,
-  email: opt,
+  // empty is fine; anything typed has to be a real-looking email
+  email: z
+    .union([z.literal(''), z.string().trim().toLowerCase().email().max(200)])
+    .nullish()
+    .transform((v) => v || null),
   address: opt,
   gstin: opt,
   route: opt,
@@ -63,6 +67,13 @@ export const RESOURCES: Record<string, Resource> = {
       lat,
       lng,
       isMain: flag.optional(),
+      // each branch can number its own bills, e.g. SHP1-1001
+      billPrefix: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9]{1,8}$/, 'sirf A-Z aur 0-9, 8 akshar tak')
+        .nullish(),
     }),
   },
   warehouses: {

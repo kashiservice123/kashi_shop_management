@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { shopSettings } from '../common/settings';
@@ -71,11 +72,44 @@ export class AutomationService implements OnApplicationBootstrap {
     if (process.env.AUTOMATION !== 'off') await this.run();
   }
 
+  /**
+   * Shops whose owner asked for deletion 30+ days ago are removed with all their data.
+   * Tables that do not cascade from the shop are cleared first.
+   */
+  async purgeDeleted() {
+    const due = await this.db.tenant.findMany({
+      where: { deleteRequestedAt: { lt: addDays(new Date(), -30) } },
+      select: { id: true, name: true },
+    });
+    const loose = Prisma.dmmf.datamodel.models
+      .filter(
+        (m) =>
+          m.name !== 'Tenant' &&
+          m.fields.some((f) => f.name === 'tenantId') &&
+          !m.fields.some((f) => f.type === 'Tenant'),
+      )
+      .map((m) => m.name.charAt(0).toLowerCase() + m.name.slice(1));
+    for (const t of due) {
+      try {
+        await this.db.$transaction(async (tx) => {
+          for (const m of loose)
+            await (tx as any)[m].deleteMany({ where: { tenantId: t.id } });
+          await tx.tenant.delete({ where: { id: t.id } });
+        });
+        this.log.log(`Deleted shop ${t.id} on the owner's request`);
+      } catch (e: any) {
+        this.log.error(`Could not delete shop ${t.id}: ${e.message}`);
+      }
+    }
+    return due.length;
+  }
+
   async run() {
     if (this.running) return;
     this.running = true;
     try {
       const day = today();
+      await this.purgeDeleted();
       // a finished trial on the Free plan simply carries on, free
       await this.db.tenant.updateMany({
         where: {

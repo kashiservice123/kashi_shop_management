@@ -166,7 +166,7 @@ export function ResourcePage({ view }: { view: ResourceView }) {
             onSelect={view.readonly ? undefined : setSelected}
             sort={sort}
             onSort={(key) => (setSort((s) => ({ key, dir: s?.key === key && s.dir === "asc" ? "desc" : "asc" })), setPage(1))}
-            empty={term || !clean ? "Is filter mein kuch nahi" : "Abhi kuch nahi hai. Upar se jodein."}
+            empty={term || !clean ? "Is khoj ya filter mein kuch nahi mila. Filter hatakar dekhein." : `Abhi koi ${view.one.toLowerCase()} nahi hai. Upar \u201c${view.one} jodein\u201d dabakar pehla jodein.`}
             actions={
               view.readonly || bin
                 ? undefined

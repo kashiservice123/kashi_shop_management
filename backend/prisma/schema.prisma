@@ -99,6 +99,7 @@ model Tenant {
   domainToken          String?
   domainVerifiedAt     DateTime?
   quotes               Quote[]
+  deleteRequestedAt    DateTime?
 }
 
 model User {
@@ -140,6 +141,7 @@ model Branch {
   createdAt  DateTime    @default(now())
   deletedAt  DateTime?
   warehouses Warehouse[]
+  billPrefix String?
 
   @@index([tenantId, createdAt])
 }
@@ -1226,4 +1228,19 @@ model Quote {
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
+}
+
+/// A one-time code the customer reads out before a bill goes on their udhaar.
+model CreditOtp {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  partyId   String    @db.Uuid
+  codeHash  String
+  amount    Decimal   @db.Decimal(14, 2)
+  tries     Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([tenantId, partyId, createdAt])
 }

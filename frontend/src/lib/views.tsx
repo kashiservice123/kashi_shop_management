@@ -103,8 +103,8 @@ export function resourceViews(businessType: string): Record<string, ResourceView
     },
     branches: {
       resource: "branches", title: "Branch", one: "Branch",
-      fields: [f("name", "Naam", "text", { required: true }), f("phone", "Phone", "tel"), f("address", "Pata", "textarea", { half: false }), f("lat", "Latitude", "number"), f("lng", "Longitude", "number")],
-      columns: [{ key: "name", label: "Naam" }, { key: "phone", label: "Phone" }, { key: "address", label: "Pata" }],
+      fields: [f("name", "Naam", "text", { required: true }), f("phone", "Phone", "tel"), f("billPrefix", "Bill series (jaise SHP1; khali = INV)"), f("address", "Pata", "textarea", { half: false }), f("lat", "Latitude", "number"), f("lng", "Longitude", "number")],
+      columns: [{ key: "name", label: "Naam" }, { key: "phone", label: "Phone" }, { key: "billPrefix", label: "Bill series" }, { key: "address", label: "Pata" }],
     },
     customers: partyView("customers", "Customer", "Customer"),
     suppliers: partyView("suppliers", "Supplier", "Supplier"),

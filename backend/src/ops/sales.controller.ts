@@ -17,7 +17,9 @@ import { Db } from '../common/db';
 import { readSettings } from '../common/settings';
 import { owned, parse, r2, startOfDay, zs } from '../common/util';
 import { balances } from './money.service';
-import { SalesService } from './sales.service';
+import { otpHash, SalesService } from './sales.service';
+import { randomInt } from 'node:crypto';
+import { Throttle } from '@nestjs/throttler';
 
 const pageQuery = z.object({
   q: z.string().max(100).optional(),
@@ -47,6 +49,47 @@ export class SalesController {
     private readonly sales: SalesService,
     private readonly comms: CommsService,
   ) {}
+
+  /** Sends the customer a code to read out before a bill goes on their udhaar. */
+  @Post('credit-otp')
+  @Perm('pos')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async creditOtp(@Me() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(z.object({ partyId: zs.id, amount: zs.qty }), body);
+    const party = await owned(this.db, 'party', ctx.tenantId, b.partyId);
+    if (!party.phone)
+      throw new BadRequestException('Is customer ka mobile number nahi hai');
+    const channels = await this.comms.channels(ctx.tenantId, {
+      phone: party.phone,
+    });
+    if (!channels.length)
+      throw new BadRequestException(
+        'OTP bhejne ke liye Settings mein SMS ya WhatsApp jodein',
+      );
+    const code = String(randomInt(1000, 10000));
+    const shop = await this.db.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { name: true },
+    });
+    const text = `${shop.name}: ₹${b.amount} udhaar ke liye OTP ${code}. Ye sirf dukaan par batayein. 10 minute tak chalega.`;
+    let sent = false;
+    for (const c of channels)
+      sent = (await this.comms.send(ctx.tenantId, { ...c, text })).ok || sent;
+    if (!sent)
+      throw new BadRequestException(
+        'OTP nahi ja saka. SMS / WhatsApp ki settings jaanchein.',
+      );
+    await this.db.creditOtp.create({
+      data: {
+        tenantId: ctx.tenantId,
+        partyId: party.id,
+        codeHash: otpHash(ctx.tenantId, party.id, code),
+        amount: b.amount,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    });
+    return { sent: true, to: `xxxxxx${party.phone.slice(-4)}` };
+  }
 
   @Get()
   @Perm('bills', 'pos', 'returns', 'kitchen')

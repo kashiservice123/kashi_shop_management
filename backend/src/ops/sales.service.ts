@@ -25,7 +25,7 @@ import {
   takeStock,
   warnLow,
 } from './stock.service';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { checkCanTake } from './carrier.util';
 import { limitFor, shopSettings } from '../common/settings';
 import { DECIDERS, NeedsApproval, useApproval } from './approval.util';
@@ -60,6 +60,8 @@ export const saleSchema = z.object({
     )
     .max(5)
     .optional(),
+  /** the code the customer got on their phone, when the shop asks for it before udhaar */
+  creditOtp: z.string().trim().max(10).optional(),
   /** loyalty points the customer spends on this bill */
   redeemPoints: z.coerce.number().int().min(0).max(1e7).default(0),
   notes: zs.opt,
@@ -164,10 +166,17 @@ export class SalesService {
       ? await owned(tx, 'agent', t, input.agentId)
       : null;
 
+    // a branch with its own series numbers its bills separately (SHP1-1001, SHP2-1001 ...)
+    const branch = warehouse?.branchId
+      ? await tx.branch.findUnique({
+          where: { id: warehouse.branchId },
+          select: { billPrefix: true },
+        })
+      : null;
     const sale = await tx.sale.create({
       data: {
         tenantId: t,
-        number: await nextNumber(tx, t, 'INV'),
+        number: await nextNumber(tx, t, branch?.billPrefix || 'INV'),
         partyId: party?.id,
         userId: ctx.userId,
         servedById: served?.id ?? ctx.userId,
@@ -374,6 +383,15 @@ export class SalesService {
         throw new ForbiddenException(
           `Aapki udhaar limit ₹${creditLimit} paar ho rahi hai. Dukaan se baat karein.`,
         );
+      // the customer agrees to the udhaar with a code sent to their own phone
+      if (rules.creditOtp && ctx.role !== 'CUSTOMER' && !input.emi) {
+        if (!party.phone) {
+          if (!canSetPrice)
+            throw new BadRequestException(
+              'Is customer ka mobile nahi hai, OTP nahi ja sakta. Malik / manager hi udhaar de sakte hain.',
+            );
+        } else await checkCreditOtp(tx, t, party.id, due, input.creditOtp);
+      }
       if (!allowed && !(await approved('CREDIT', (a) => a.amount >= due)))
         throw new NeedsApproval(
           'CREDIT',
@@ -884,5 +902,48 @@ export class SalesService {
       },
     });
     await allocate(tx, ctx.tenantId, p.partyId, p.amount, p.saleId);
+  }
+}
+
+export const otpHash = (tenantId: string, partyId: string, code: string) =>
+  createHash('sha256').update(`${tenantId}:${partyId}:${code}`).digest('hex');
+
+/** Checks the customer's udhaar code: right code, not old, amount covered; used only once. */
+async function checkCreditOtp(
+  tx: Tx,
+  tenantId: string,
+  partyId: string,
+  due: number,
+  code?: string,
+) {
+  const need = `₹${due} udhaar ke liye customer ke mobile par OTP bhejein aur unse poochh kar bharein.`;
+  if (!code) throw new NeedsOtp(need);
+  const row = await tx.creditOtp.findFirst({
+    where: { tenantId, partyId, usedAt: null, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!row) throw new NeedsOtp('OTP purana ho gaya. Naya OTP bhejein.');
+  if (row.tries >= 5) throw new NeedsOtp('5 baar galat OTP. Naya OTP bhejein.');
+  if (row.codeHash !== otpHash(tenantId, partyId, code)) {
+    await tx.creditOtp.update({
+      where: { id: row.id },
+      data: { tries: { increment: 1 } },
+    });
+    throw new NeedsOtp('OTP galat hai');
+  }
+  if (Number(row.amount) < due)
+    throw new NeedsOtp(
+      `OTP ₹${Number(row.amount)} ke liye bheja tha; bill ₹${due} udhaar ka hai. Naya OTP bhejein.`,
+    );
+  await tx.creditOtp.update({
+    where: { id: row.id },
+    data: { usedAt: new Date() },
+  });
+}
+
+/** 400 with `needsOtp`, so the counter screen can ask for the code. */
+export class NeedsOtp extends BadRequestException {
+  constructor(message: string) {
+    super({ message, needsOtp: true });
   }
 }

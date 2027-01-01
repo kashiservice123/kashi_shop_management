@@ -2,7 +2,7 @@
 
 import {
   AlarmClock, ArrowLeftRight, Banknote, BarChart3, Bell, Boxes, Building2, CalendarCheck, CalendarClock, ChefHat, ClipboardCheck, ClipboardList, CreditCard, Factory, FileText,
-  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, Palette, History, ShoppingCart, Store,
+  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, Palette, History, HelpCircle, ShoppingCart, Store,
   Truck, Undo2, UserCog, Users, Wallet, Warehouse, Wrench, X, AlertTriangle, PiggyBank, Percent, Tags, KeyRound, ChevronDown, Lock, PanelLeft, Plus, Search,
 } from "lucide-react";
 import Link from "next/link";
@@ -23,6 +23,7 @@ import * as service from "@/views/Service";
 import * as stock from "@/views/Stock";
 import { Mark } from "./Logo";
 import { applyBrand } from "@/lib/brand";
+import { SCREEN_HELP } from "@/lib/help";
 import ThemeSwitch from "./ThemeSwitch";
 import { ResourcePage } from "./ResourcePage";
 import { Loading, useData } from "./ui";
@@ -139,6 +140,27 @@ function Alerts() {
   );
 }
 
+/** What this screen is for and the first steps: open by itself the first time, then behind "?". */
+function ScreenHelp({ module, open, setOpen }: { module: string; open: boolean; setOpen: (v: boolean) => void }) {
+  const help = SCREEN_HELP[module];
+  if (!help || !open) return null;
+  const close = () => {
+    setOpen(false);
+    try {
+      localStorage.setItem(`ksm-help-${module}`, "1");
+    } catch {
+      /* private window */
+    }
+  };
+  return (
+    <div className="screen-help" role="note">
+      <p><b>{help.what}</b></p>
+      <ol>{help.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+      <button type="button" className="btn soft" onClick={close}>Samajh gaya</button>
+    </div>
+  );
+}
+
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 export default function Shell({ module }: { module: string }) {
@@ -148,6 +170,7 @@ export default function Shell({ module }: { module: string }) {
   const [rail, setRail] = useState(false);
   const [q, setQ] = useState("");
   const [closed, setClosed] = useState<string[]>([]);
+  const [help, setHelp] = useState(false);
   const menu = me ? menuFor(me.user.role, me.modules) : [];
   const current = menu.includes(module) ? module : menu[0];
 
@@ -159,6 +182,14 @@ export default function Shell({ module }: { module: string }) {
     const b = (me?.shop as any)?.brand;
     if (b?.active) applyBrand(b);
   }, [me]);
+  // the help note opens by itself on a screen this person has not seen before
+  useEffect(() => {
+    try {
+      setHelp(!!current && !!SCREEN_HELP[current] && !localStorage.getItem(`ksm-help-${current}`));
+    } catch {
+      setHelp(false);
+    }
+  }, [current]);
   useEffect(() => {
     if (me && current && current !== module) router.replace(`/app/${current}`);
     setDrawer(false);
@@ -276,6 +307,7 @@ export default function Shell({ module }: { module: string }) {
             <small>{group}</small>
             <h1>{MODULE_LABELS[current] ?? ""}</h1>
           </div>
+          {current && SCREEN_HELP[current] && <button type="button" className="icon-btn" aria-label="Ye screen kis kaam ki hai?" title="Madad" aria-pressed={help} onClick={() => setHelp(!help)}><HelpCircle size={18} /></button>}
           <span className="grow" />
           {menu.includes("pos") && current !== "pos" && <Link href="/app/pos" className="btn primary wide-only"><Plus size={16} /> Naya bill</Link>}
           <ThemeSwitch />
@@ -288,6 +320,7 @@ export default function Shell({ module }: { module: string }) {
           </p>
         )}
         <main key={current} className="content">
+          {current && <ScreenHelp module={current} open={help} setOpen={setHelp} />}
           {current ? <Screen module={current} me={me} reloadMe={reload} /> : <p className="empty">Aapko abhi koi module nahi mila. Malik se permission maangein.</p>}
         </main>
       </div>

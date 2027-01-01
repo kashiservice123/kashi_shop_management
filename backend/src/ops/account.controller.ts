@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -9,11 +10,11 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { PLAN_MODULES } from '../common/plans';
-import { audit } from '../common/audit';
+import { audit, notify } from '../common/audit';
 import { AlwaysWritable, type Ctx, Me, Perm, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import { ALL_MODULES } from '../common/permissions';
-import { nextNumber, parse, r2, zs, addMonths } from '../common/util';
+import { nextNumber, parse, r2, zs, addDays, addMonths } from '../common/util';
 import { readSettings, safeShop, settingsSchema } from '../common/settings';
 
 @Controller('account')
@@ -70,6 +71,50 @@ export class AccountController {
       b.hours ? `${b.hours} ghante ke liye` : 'band',
     );
     return { supportUntil: until };
+  }
+
+  /**
+   * The owner asks for the shop and all its data to be deleted. Nothing goes at once:
+   * after 30 days it is removed by itself, and until then the owner can take it back.
+   */
+  @Post('delete-request')
+  @Roles('OWNER')
+  @AlwaysWritable()
+  async requestDelete(@Me() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(z.object({ confirm: z.string().trim().max(200) }), body);
+    const shop = await this.db.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+    });
+    if (b.confirm.toLowerCase() !== shop.name.trim().toLowerCase())
+      throw new BadRequestException(
+        `Pakka karne ke liye dukaan ka naam "${shop.name}" hi likhein`,
+      );
+    const at = new Date();
+    await this.db.tenant.update({
+      where: { id: shop.id },
+      data: { deleteRequestedAt: at },
+    });
+    await audit(this.db, ctx, 'DELETE_REQUEST', 'shop', shop.id, '30 din baad');
+    await notify(
+      this.db,
+      shop.id,
+      'Dukaan delete ki arzi',
+      'Aapki dukaan aur saara data 30 din baad hat jayega. Tab tak Settings se arzi wapas le sakte hain.',
+      { role: 'OWNER' },
+    );
+    return { deleteOn: addDays(at, 30) };
+  }
+
+  @Delete('delete-request')
+  @Roles('OWNER')
+  @AlwaysWritable()
+  async cancelDelete(@Me() ctx: Ctx) {
+    await this.db.tenant.update({
+      where: { id: ctx.tenantId },
+      data: { deleteRequestedAt: null },
+    });
+    await audit(this.db, ctx, 'DELETE_CANCEL', 'shop', ctx.tenantId);
+    return { ok: true };
   }
 
   @Patch('shop')

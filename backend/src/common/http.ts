@@ -66,12 +66,24 @@ export class ErrorFilter implements ExceptionFilter {
         typeof body === 'string' ? body : [body.message].flat().join(', ');
       // a step that needs a manager's yes tells the app what to ask for
       if (body?.approval) extra = { approval: body.approval };
+      if (body?.needsOtp) extra = { needsOtp: true };
     } else if (e?.code === 'P2002') {
       status = 409;
-      message = `Ye pehle se maujood hai (${[e.meta?.target]
+      const names: Record<string, string> = {
+        sku: 'SKU / code',
+        email: 'email',
+        phone: 'mobile number',
+        number: 'number',
+        domain: 'domain',
+        customDomain: 'domain',
+        name: 'naam',
+        barcode: 'barcode',
+      };
+      const fields = [e.meta?.target]
         .flat()
-        .filter((x: string) => x !== 'tenantId')
-        .join(', ')})`;
+        .filter((x: string) => x && x !== 'tenantId')
+        .map((x: string) => names[x] ?? x);
+      message = `Ye ${fields.join(' / ') || 'record'} pehle se kisi aur ka hai. Doosra likhein.`;
     } else if (e?.code === 'P2025') {
       status = 404;
       message = 'Record nahi mila';

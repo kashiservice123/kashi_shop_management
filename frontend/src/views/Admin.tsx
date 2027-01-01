@@ -47,7 +47,7 @@ export function AdminShops({ manage }: { manage: boolean }) {
             { key: "name", label: "Dukaan", render: (s: any) => <>{s.name}<small>{s.businessType}{s.customType ? " (custom)" : ""}</small></> },
             { key: "owner", label: "Malik", value: (s) => s.users[0]?.name, render: (s: any) => <>{s.users[0]?.name}<small>{s.users[0]?.phone}</small></> },
             { key: "plan", label: "Plan" },
-            { key: "subStatus", label: "Status", render: (s: any) => <><Tag>{s.subStatus}</Tag> {!s.active && <Tag>CANCELLED</Tag>}</> },
+            { key: "subStatus", label: "Status", render: (s: any) => <><Tag>{s.subStatus}</Tag> {!s.active && <Tag>CANCELLED</Tag>} {s.deleteRequestedAt && <Tag>DELETE PENDING</Tag>}</> },
             { key: "periodEnd", label: "Kab tak", render: (s: any) => date(s.periodEnd) },
             { key: "bills", label: "Bill", num: true, value: (s) => s._count.rSale, render: (s: any) => s._count.rSale },
           ]}

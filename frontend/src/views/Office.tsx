@@ -360,6 +360,7 @@ export function Settings({ onSaved, owner }: { onSaved: () => void; owner: boole
       {owner && <MyDomain />}
       {owner && <ShopRules />}
       {owner && <SupportAccess shop={shop} reload={reload} />}
+      {owner && <DeleteShop shop={shop} reload={reload} />}
       <Card title="Dukaan ki location" actions={
         <>
           <Btn kind="ghost" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setPos({ lat: p.coords.latitude, lng: p.coords.longitude }))}>Meri location</Btn>
@@ -609,6 +610,7 @@ function ShopRules() {
         { name: "gstScheme", label: "GST", type: "select", options: [{ value: "REGULAR", label: "Regular (Tax Invoice)" }, { value: "COMPOSITION", label: "Composition (Bill of Supply, GST nahi)" }], half: true },
         { name: "loyaltyEarnPer", label: "Loyalty: kitne ₹ par 1 point (0 = band)", type: "number", half: true },
         { name: "loyaltyPointValue", label: "1 point = kitne ₹", type: "number", half: true },
+        { name: "creditOtp", label: "Udhaar se pehle customer ke mobile par OTP (SMS / WhatsApp chahiye)", type: "check" },
       ]} />
     </Card>
   );
@@ -626,6 +628,27 @@ function SupportAccess({ shop, reload }: { shop: any; reload: () => void }) {
   return (
     <Card title="KSM support ko dikhana" actions={open ? <Btn kind="danger" onClick={() => set(0)}>Band karein</Btn> : <Btn onClick={() => set(24)}>24 ghante ke liye dikhane dein</Btn>}>
       <p className="hint">{open ? `Support ${dateTime(shop.supportUntil)} tak aapki dukaan ki jaankari dekh sakta hai. Har baar dekhne par aapko suchna milegi.` : "Support aapki dukaan ka data tabhi dekh sakta hai jab aap ijaazat dein."}</p>
+    </Card>
+  );
+}
+
+/** The owner can ask for the whole shop to be deleted; it happens 30 days later and can be taken back. */
+function DeleteShop({ shop, reload }: { shop: any; reload: () => void }) {
+  const run = useRun();
+  const on = shop.deleteRequestedAt ? new Date(new Date(shop.deleteRequestedAt).getTime() + 30 * 86_400_000) : null;
+  return (
+    <Card title="Dukaan aur data delete">
+      {on ? (
+        <>
+          <p className="err">Aapki dukaan aur saara data {date(on.toISOString())} ko hat jayega.</p>
+          <Btn onClick={() => run(async () => (await api("/account/delete-request", undefined, "DELETE"), reload()), "Delete ki arzi wapas le li")}>Arzi wapas lein</Btn>
+        </>
+      ) : (
+        <>
+          <p className="hint">Dukaan band karni ho to yahan arzi dein. Data turant nahi hatta: 30 din baad hatta hai, tab tak arzi wapas le sakte hain. Pehle zaroori list ka CSV nikal lein.</p>
+          <Action kind="danger" button="Delete ki arzi" title="Pakka? Dukaan ka naam likhein" fields={[{ name: "confirm", label: `Dukaan ka naam (${shop.name})`, required: true }]} done="Arzi de di. 30 din baad data hatega." submit={(v) => api("/account/delete-request", v).then(reload)} />
+        </>
+      )}
     </Card>
   );
 }

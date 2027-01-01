@@ -119,6 +119,8 @@ export function Pos({ table }: { table?: boolean }) {
   const [mixUpi, setMixUpi] = useState("");
   const [mixRef, setMixRef] = useState("");
   const [points, setPoints] = useState("");
+  const [needOtp, setNeedOtp] = useState(false);
+  const [otp, setOtp] = useState("");
   const [emiMonths, setEmiMonths] = useState("");
   const [address, setAddress] = useState("");
   const [tableNo, setTableNo] = useState("");
@@ -189,6 +191,7 @@ export function Pos({ table }: { table?: boolean }) {
     setBusy(true);
     let asked = false;
     const done = await run(async () => {
+     try {
       const lines = cart.map(({ productId, name, qty, price, taxRate, serial }) => ({ productId, name, qty, price, taxRate, serial }));
       const cheap = cart.find((l) => l.productId && l.price < priceOf(stock?.find((p) => p.id === l.productId) ?? { sellingPrice: 0 }));
       const sale = await withApproval((approvalIds) => api("/sales", {
@@ -204,6 +207,7 @@ export function Pos({ table }: { table?: boolean }) {
         paid: method === "CREDIT" || method === "MIX" ? undefined : paid === "" ? undefined : Number(paid),
         payments: method === "MIX" ? [{ method: "CASH", amount: Number(mixCash) || 0 }, { method: "UPI", amount: Number(mixUpi) || 0, reference: mixRef || null }] : undefined,
         redeemPoints: Number(points) || 0,
+        creditOtp: otp || undefined,
         emi: emiMonths ? { months: Number(emiMonths), downPayment: Number(paid) || 0 } : undefined,
         delivery: address ? { address } : undefined,
         lines,
@@ -215,6 +219,12 @@ export function Pos({ table }: { table?: boolean }) {
       reload();
       // points and udhaar shown next to the customer change with every bill
       if (partyId) reloadCustomers();
+      setNeedOtp(false), setOtp("");
+     } catch (e: any) {
+      // the shop wants the customer's OTP before udhaar: show the box for it
+      if (e?.data?.needsOtp) setNeedOtp(true);
+      throw e;
+     }
     });
     if (done) toast(asked ? "Approval ki arzi bhej di. Approve hone par dobara 'Bill banao' dabayein." : "Bill ban gaya");
     setBusy(false);
@@ -294,6 +304,14 @@ export function Pos({ table }: { table?: boolean }) {
               <label className="field half"><span>Cash ₹</span><input type="number" min="0" value={mixCash} onChange={(e) => setMixCash(e.target.value)} /></label>
               <label className="field half"><span>UPI ₹</span><input type="number" min="0" value={mixUpi} placeholder={String(Math.max(0, total - (Number(mixCash) || 0)))} onChange={(e) => setMixUpi(e.target.value)} /></label>
               <label className="field half"><span>UPI ka UTR</span><input value={mixRef} onChange={(e) => setMixRef(e.target.value)} /></label>
+            </>
+          )}
+          {needOtp && partyId && (
+            <>
+              <div className="field half end">
+                <Btn kind="soft" onClick={() => run(async () => { const r = await api("/sales/credit-otp", { partyId, amount: Math.max(1, total - (Number(paid) || 0)) }); toast(`OTP ${r.to} par bheja`); })}>Customer ko OTP bhejo</Btn>
+              </div>
+              <label className="field half"><span>Customer ka OTP</span><input inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} /></label>
             </>
           )}
           {customerPoints > 0 && <label className="field half"><span>Points use karein ({customerPoints} hain)</span><input type="number" min="0" max={customerPoints} value={points} onChange={(e) => setPoints(e.target.value)} /></label>}

@@ -3,6 +3,7 @@ import { AutomationService } from '../src/admin/automation.service';
 import { addDays } from '../src/common/util';
 import { sign } from '../src/ops/gateway';
 import { dns } from '../src/admin/brands.controller';
+import { CommsService } from '../src/comms/comms.service';
 
 /** Role-by-role business flows from the KSM flow document. */
 describe('KSM role flows', () => {
@@ -2118,6 +2119,187 @@ describe('KSM role flows', () => {
         status: 'CONVERTED',
         saleId: sale.id,
       });
+    });
+  });
+  describe('Udhaar OTP, branch bill series, data delete, plain errors', () => {
+    it('asks the customer for an OTP before udhaar when the shop wants it', async () => {
+      const { owner } = await h.shop();
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Dal 1kg',
+          sku: 'DAL',
+          sellingPrice: 120,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 20 }));
+      const c = await ok(
+        owner.post('/r/customers', {
+          name: 'Otp Grahak',
+          phone: '9444400001',
+          creditLimit: 5000,
+        }),
+      );
+      await ok(owner.patch('/account/rules', { creditOtp: true }));
+      const comms = h.app.get(CommsService);
+      const texts: string[] = [];
+      const ch = jest
+        .spyOn(comms, 'channels')
+        .mockResolvedValue([{ channel: 'SMS', to: '9444400001' }]);
+      const send = jest.spyOn(comms, 'send').mockImplementation((_t, m) => {
+        texts.push(m.text);
+        return Promise.resolve({ ok: true, error: undefined });
+      });
+      try {
+        const bill = {
+          partyId: c.id,
+          method: 'CREDIT',
+          lines: [{ productId: p.id, qty: 2 }],
+        };
+        const r = await owner.post('/sales', bill);
+        expect(r.status).toBe(400);
+        expect(r.body.needsOtp).toBe(true);
+        const sent = await ok(
+          owner.post('/sales/credit-otp', { partyId: c.id, amount: 240 }),
+        );
+        expect(sent.to).toBe('xxxxxx0001');
+        const code = texts[0].match(/OTP (\d{4})/)![1];
+        await fails(
+          owner.post('/sales', {
+            ...bill,
+            creditOtp: code === '1111' ? '2222' : '1111',
+          }),
+          400,
+          /galat/,
+        );
+        const sale = await ok(
+          owner.post('/sales', { ...bill, creditOtp: code }),
+        );
+        expect(sale.status).toBe('OPEN');
+        // the same code cannot be used twice
+        await fails(
+          owner.post('/sales', { ...bill, creditOtp: code }),
+          400,
+          /purana|Naya/,
+        );
+        // cash bills need no OTP
+        await ok(
+          owner.post('/sales', {
+            partyId: c.id,
+            lines: [{ productId: p.id, qty: 1 }],
+          }),
+        );
+      } finally {
+        ch.mockRestore();
+        send.mockRestore();
+      }
+    });
+
+    it('numbers bills per branch when a branch has its own series', async () => {
+      const { owner } = await h.shop('Kirana Store', 'Gold');
+      const br = await ok(
+        owner.post('/r/branches', { name: 'Lanka branch', billPrefix: 'lk1' }),
+      );
+      expect(br.billPrefix).toBe('LK1');
+      const w = await ok(
+        owner.post('/r/warehouses', {
+          name: 'Lanka counter',
+          type: 'SHOP',
+          branchId: br.id,
+        }),
+      );
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Sabun',
+          sku: 'SB',
+          sellingPrice: 40,
+        }),
+      );
+      await ok(
+        owner.post('/inventory/in', {
+          productId: p.id,
+          qty: 10,
+          warehouseId: w.id,
+        }),
+      );
+      const a = await ok(
+        owner.post('/sales', {
+          warehouseId: w.id,
+          lines: [{ productId: p.id, qty: 1 }],
+        }),
+      );
+      const b = await ok(
+        owner.post('/sales', {
+          warehouseId: w.id,
+          lines: [{ productId: p.id, qty: 1 }],
+        }),
+      );
+      expect(a.number).toBe('LK1-1001');
+      expect(b.number).toBe('LK1-1002');
+      await fails(
+        owner.post('/r/branches', { name: 'X', billPrefix: 'bad prefix!' }),
+        400,
+        /A-Z/,
+      );
+    });
+
+    it('deletes a shop and all its data 30 days after the owner asks, and not before', async () => {
+      const { owner, id } = await h.shop();
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Item',
+          sku: 'IT',
+          sellingPrice: 10,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 5 }));
+      await ok(owner.post('/sales', { lines: [{ productId: p.id, qty: 1 }] }));
+      await fails(
+        owner.post('/account/delete-request', { confirm: 'galat naam' }),
+        400,
+        /naam/,
+      );
+      const me = await ok(owner.get('/auth/me'));
+      const r = await ok(
+        owner.post('/account/delete-request', { confirm: me.shop.name }),
+      );
+      expect(new Date(r.deleteOn).getTime()).toBeGreaterThan(
+        Date.now() + 29 * 86_400_000,
+      );
+      const auto = h.app.get(AutomationService);
+      await auto.purgeDeleted();
+      expect(await h.db.tenant.findUnique({ where: { id } })).not.toBeNull();
+      await ok(owner.del('/account/delete-request'));
+      await ok(
+        owner.post('/account/delete-request', { confirm: me.shop.name }),
+      );
+      await h.db.tenant.update({
+        where: { id },
+        data: { deleteRequestedAt: addDays(new Date(), -31) },
+      });
+      expect(await auto.purgeDeleted()).toBe(1);
+      expect(await h.db.tenant.findUnique({ where: { id } })).toBeNull();
+      expect(await h.db.sale.count({ where: { tenantId: id } })).toBe(0);
+      expect(await h.db.loginLog.count({ where: { tenantId: id } })).toBe(0);
+    });
+
+    it('explains form mistakes in plain words', async () => {
+      const { owner } = await h.shop();
+      await fails(
+        owner.post('/r/products', { sku: 'X' }),
+        400,
+        /^Naam: bharna zaroori hai/,
+      );
+      await fails(
+        owner.post('/r/customers', { name: 'A', email: 'nahi' }),
+        400,
+        /Email: sahi email likhein/,
+      );
+      await ok(owner.post('/r/products', { name: 'A', sku: 'DUP' }));
+      await fails(
+        owner.post('/r/products', { name: 'B', sku: 'DUP' }),
+        409,
+        /SKU \/ code pehle se/,
+      );
     });
   });
 });

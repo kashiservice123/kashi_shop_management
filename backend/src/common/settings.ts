@@ -46,6 +46,8 @@ export const settingsSchema = z.object({
   /** loyalty: 1 point for every `earnPer` rupees of a customer's bill (0 = off); 1 point = `pointValue` rupees */
   loyaltyEarnPer: z.coerce.number().min(0).max(1e6).default(0),
   loyaltyPointValue: z.coerce.number().min(0).max(1e4).default(1),
+  /** an OTP on the customer's phone is needed before a bill goes on udhaar */
+  creditOtp: z.boolean().default(false),
 });
 export type ShopSettings = z.output<typeof settingsSchema>;
 
