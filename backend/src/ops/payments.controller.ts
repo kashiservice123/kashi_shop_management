@@ -200,6 +200,7 @@ export class PaymentsController {
     const platform = await readPlatform(this.db);
     const shop = await this.db.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
+      include: { brand: { select: { name: true } } },
     });
     return this.createIntent({
       tenantId: ctx.tenantId,
@@ -209,7 +210,7 @@ export class PaymentsController {
       partyId: null,
       amount: Number(inv.amount),
       cfg: platform.gateway,
-      description: `${platform.branding.name ?? 'KSM'} ${inv.plan} plan (${inv.number})`,
+      description: `${shop.brand?.name ?? platform.branding.name ?? 'KashiShop'} ${inv.plan} plan (${inv.number})`,
       customer: { name: shop.name, phone: shop.phone, email: shop.email },
     });
   }
@@ -280,16 +281,18 @@ export class PaymentsController {
     const shop = i.tenantId
       ? await this.db.tenant.findUnique({
           where: { id: i.tenantId },
-          select: { name: true },
+          select: { name: true, brand: { select: { name: true } } },
         })
       : null;
+    const platform = (await readPlatform(this.db)).branding.name ?? 'KashiShop';
     return {
       amount: Number(i.amount),
       status: i.status,
       provider: i.provider,
       mode: i.mode,
       note: i.note,
-      payTo: i.scope === 'PLATFORM' ? 'KSM' : shop?.name,
+      payTo:
+        i.scope === 'PLATFORM' ? (shop?.brand?.name ?? platform) : shop?.name,
       url: i.provider === 'DUMMY' ? null : i.url,
     };
   }

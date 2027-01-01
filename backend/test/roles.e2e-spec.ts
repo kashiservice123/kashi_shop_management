@@ -2,6 +2,7 @@ import { Harness, ok, fails } from './harness';
 import { AutomationService } from '../src/admin/automation.service';
 import { addDays } from '../src/common/util';
 import { sign } from '../src/ops/gateway';
+import { dns } from '../src/admin/brands.controller';
 
 /** Role-by-role business flows from the KSM flow document. */
 describe('KSM role flows', () => {
@@ -1727,6 +1728,139 @@ describe('KSM role flows', () => {
           .send(body),
         404,
       );
+    });
+  });
+  describe('White-label (brand + domain) and platform settings', () => {
+    const records = new Map<string, string[]>();
+    beforeAll(() => {
+      jest
+        .spyOn(dns, 'txt')
+        .mockImplementation((name: string) =>
+          Promise.resolve(records.get(name) ?? []),
+        );
+    });
+
+    it('lets the super admin run a reseller brand on its own domain, and new shops sign up under it', async () => {
+      const sa = await h.superAdmin();
+      const d = `billing${h.run}.reseller.in`;
+      const brand = await ok(
+        sa.post('/admin/brands', {
+          name: 'Reseller Billing',
+          domain: `https://${d}/login`,
+          theme: 'rose',
+          color: '#e11d48',
+          supportPhone: '9000000001',
+        }),
+      );
+      expect(brand.domain).toBe(d);
+      const list = await ok<any[]>(sa.get('/admin/brands'));
+      const dnsRec = list.find((b) => b.id === brand.id).dns;
+      expect(dnsRec.name).toBe(`_ksm-verify.${d}`);
+      // not proven yet: the address still shows the platform's own look
+      expect((await ok(h.api().get(`/public/brand?host=${d}`))).kind).toBe(
+        'PLATFORM',
+      );
+      await fails(sa.post(`/admin/brands/${brand.id}/verify`), 400, /TXT/);
+      records.set(dnsRec.name, [dnsRec.value]);
+      await ok(sa.post(`/admin/brands/${brand.id}/verify`));
+      const look = await ok(h.api().get(`/public/brand?host=${d}:443`));
+      expect(look).toMatchObject({
+        kind: 'BRAND',
+        name: 'Reseller Billing',
+        theme: 'rose',
+        supportPhone: '9000000001',
+      });
+      // a shop that signs up on the brand's address belongs to the brand
+      const email = `wl${h.run}@test.in`;
+      await h
+        .api()
+        .post('/auth/register', {
+          shopName: 'Brand wali dukaan',
+          businessType: 'Kirana Store',
+          ownerName: 'Owner',
+          email,
+          phone: `7${h.run}99`,
+          password: 'password123',
+          host: d,
+        })
+        .expect(201);
+      const owner = h.api(await h.login(email));
+      const me = await ok(owner.get('/auth/me'));
+      expect(me.shop.brand.name).toBe('Reseller Billing');
+      expect(me.shop.domainToken).toBeUndefined();
+      expect(
+        (await ok<any[]>(sa.get('/admin/brands'))).find(
+          (b) => b.id === brand.id,
+        ).shops,
+      ).toBe(1);
+      // the same address cannot be given to anyone else
+      await fails(sa.post('/admin/brands', { name: 'Copy', domain: d }), 409);
+      await fails(owner.put('/account/domain', { domain: d }), 409);
+      // a brand with shops is not deleted by mistake
+      await fails(sa.del(`/admin/brands/${brand.id}`), 400);
+      await ok(sa.put(`/admin/shops/${me.shop.id}/brand`, { brandId: null }));
+      await ok(sa.del(`/admin/brands/${brand.id}`));
+      // shop staff cannot touch brands
+      await fails(owner.post('/admin/brands', { name: 'X' }), 403);
+    });
+
+    it('lets an owner put the shop on their own domain after proving it with DNS', async () => {
+      const { owner } = await h.shop();
+      const d = `shop${h.run}.meradukaan.in`;
+      const set = await ok(owner.put('/account/domain', { domain: d }));
+      expect(set.verifiedAt).toBeNull();
+      await fails(owner.post('/account/domain/verify'), 400);
+      records.set(set.dns.name, ['unrelated', set.dns.value]);
+      const done = await ok(owner.post('/account/domain/verify'));
+      expect(done.verifiedAt).toBeTruthy();
+      const look = await ok(h.api().get(`/public/brand?host=${d}`));
+      expect(look.kind).toBe('SHOP');
+      const cashier = await h.staff(owner, 'CASHIER');
+      await fails(cashier.api.put('/account/domain', { domain: 'x.in' }), 403);
+      await fails(
+        owner.put('/account/domain', { domain: 'not a domain' }),
+        400,
+      );
+    });
+
+    it('keeps platform keys out of sight and uses the saved name and theme everywhere', async () => {
+      const sa = await h.superAdmin();
+      const saved = await ok(
+        sa.put('/admin/platform', {
+          smtp: { host: 'smtp.example.in', port: 587, user: 'u', pass: 'p4ss' },
+          sms: {
+            url: 'https://sms.example.in/send?to={phone}&m={message}',
+            auth: 'Bearer abc',
+          },
+          branding: {
+            name: 'Meri Billing',
+            theme: 'amber',
+            tagline: 'Sab ek jagah',
+          },
+        }),
+      );
+      expect(saved.smtp.pass).toBeUndefined();
+      expect(saved.smtp.hasPass).toBe(true);
+      expect(saved.sms.hasAuth).toBe(true);
+      // saving again with empty secrets keeps the old ones
+      const again = await ok(
+        sa.put('/admin/platform', { smtp: { pass: '' }, sms: { auth: '' } }),
+      );
+      expect(again.smtp.hasPass).toBe(true);
+      expect(again.sms.hasAuth).toBe(true);
+      const row = await h.db.siteSetting.findUnique({
+        where: { id: 'platform' },
+      });
+      expect(JSON.stringify(row!.data)).not.toContain('p4ss');
+      const look = await ok(h.api().get('/public/brand'));
+      expect(look).toMatchObject({
+        kind: 'PLATFORM',
+        name: 'Meri Billing',
+        theme: 'amber',
+      });
+      const { owner } = await h.shop();
+      await fails(owner.get('/admin/platform'), 403);
+      await h.db.siteSetting.deleteMany({ where: { id: 'platform' } });
     });
   });
 });

@@ -1,5 +1,6 @@
 import { Global, Injectable, Logger, Module } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
+import { readPlatform } from '../admin/platform';
 import { Db } from '../common/db';
 import { privateAllowed, publicAddress, safeRequest } from './net';
 import { open } from './secret';
@@ -25,6 +26,11 @@ export type CommsSettings = {
   lowStockEmail?: boolean;
 };
 export type Channel = 'EMAIL' | 'SMS' | 'WHATSAPP';
+type PlatformComms = {
+  smtp?: Smtp;
+  sms?: CommsSettings['sms'];
+  brand?: string;
+};
 type Message = {
   channel: Channel;
   to: string;
@@ -37,8 +43,8 @@ const digits = (phone: string) => {
   return d.length === 10 ? `91${d}` : d;
 };
 
-/** The platform's own mailbox, used when a shop has not set up one. */
-export const platformSmtp = (): Smtp | undefined =>
+/** The .env mailbox, only a fallback for when the super admin has not filled one in. */
+export const envSmtp = (): Smtp | undefined =>
   process.env.SMTP_HOST
     ? {
         host: process.env.SMTP_HOST,
@@ -53,6 +59,44 @@ export const platformSmtp = (): Smtp | undefined =>
 export class CommsService {
   private readonly log = new Logger('Comms');
   constructor(private readonly db: Db) {}
+  private platformCache?: { at: number; v: Promise<PlatformComms> };
+
+  /** The platform's own mail and SMS from the admin panel (secrets opened), read at most once a minute. */
+  platform(): Promise<PlatformComms> {
+    const now = Date.now();
+    if (!this.platformCache || now - this.platformCache.at > 60_000)
+      this.platformCache = {
+        at: now,
+        v: readPlatform(this.db)
+          .then((p) => ({
+            smtp: p.smtp.host
+              ? {
+                  host: p.smtp.host,
+                  port: p.smtp.port ?? 587,
+                  user: p.smtp.user ?? undefined,
+                  pass: p.smtp.pass ?? undefined,
+                  from: p.smtp.from ?? p.smtp.user ?? undefined,
+                }
+              : envSmtp(),
+            sms: p.sms.url
+              ? {
+                  url: p.sms.url,
+                  method: p.sms.method,
+                  auth: p.sms.auth ?? undefined,
+                  body: p.sms.body ?? undefined,
+                }
+              : undefined,
+            brand: p.branding.name ?? undefined,
+          }))
+          .catch(() => ({ smtp: envSmtp() })),
+      };
+    return this.platformCache.v;
+  }
+
+  /** Called after the super admin saves settings, so the next message uses them. */
+  forgetPlatform() {
+    this.platformCache = undefined;
+  }
 
   async settings(tenantId: string) {
     const t = await this.db.tenant.findUnique({
@@ -95,13 +139,16 @@ export class CommsService {
           m,
           false,
         );
-      const own = platformSmtp();
-      if (!own) throw new Error('Email (SMTP) set nahi hai');
+      const own = (await this.platform()).smtp;
+      if (!own?.host) throw new Error('Email (SMTP) set nahi hai');
       return this.email(own, m, true);
     }
     if (m.channel === 'SMS') {
-      const c = s.sms;
+      // the shop's own SMS gateway first (auth sealed), else the platform's (auth already open)
+      const shop = s.sms?.url ? s.sms : undefined;
+      const c = shop ?? (await this.platform()).sms;
       if (!c?.url) throw new Error('SMS gateway set nahi hai');
+      const auth = c.auth ? (shop ? open(c.auth) : c.auth) : undefined;
       const fill = (tpl: string, esc: (v: string) => string) =>
         tpl
           .replaceAll('{phone}', esc(digits(m.to)))
@@ -110,7 +157,7 @@ export class CommsService {
       return safeRequest(fill(c.url, encodeURIComponent), {
         method: post ? 'POST' : 'GET',
         headers: {
-          ...(c.auth ? { Authorization: open(c.auth) } : {}),
+          ...(auth ? { Authorization: auth } : {}),
           ...(post ? { 'Content-Type': 'application/json' } : {}),
         },
         body:
@@ -167,12 +214,13 @@ export class CommsService {
   /** Every channel the shop has set up for which the person has an address. */
   async channels(tenantId: string, who: { email?: any; phone?: any }) {
     const s = await this.settings(tenantId);
+    const p = await this.platform();
     const out: { channel: Channel; to: string }[] = [];
-    if (who.email && s.smtp?.host)
+    if (who.email && (s.smtp?.host || p.smtp?.host))
       out.push({ channel: 'EMAIL', to: who.email });
     if (who.phone && s.whatsapp?.token)
       out.push({ channel: 'WHATSAPP', to: who.phone });
-    else if (who.phone && s.sms?.url)
+    else if (who.phone && (s.sms?.url || p.sms?.url))
       out.push({ channel: 'SMS', to: who.phone });
     return out;
   }

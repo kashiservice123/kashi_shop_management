@@ -84,5 +84,6 @@ export function safeShop<T extends Record<string, any> | null>(t: T) {
   if (!t) return t;
   const rest: Record<string, any> = { ...t };
   delete rest.comms;
+  delete rest.domainToken;
   return { ...rest, settings: readSettings(rest.settings) };
 }

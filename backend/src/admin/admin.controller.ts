@@ -12,7 +12,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { notify } from '../common/audit';
+import { notify, platformAudit } from '../common/audit';
 import { type Ctx, Me, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import * as passwords from '../common/password';
@@ -23,6 +23,7 @@ import { activateInvoice } from './invoices';
 import { readPlatform, view, writePlatform } from './platform';
 import { limitPlan } from '../common/plans';
 import { safeShop } from '../common/settings';
+import { CommsService } from '../comms/comms.service';
 
 const ids = z.array(zs.id).min(1).max(500);
 
@@ -30,7 +31,10 @@ const ids = z.array(zs.id).min(1).max(500);
 @Controller('admin')
 @Roles('SUPERADMIN')
 export class AdminController {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly comms: CommsService,
+  ) {}
 
   @Get('stats')
   async stats() {
@@ -433,8 +437,27 @@ export class AdminController {
   }
 
   @Put('platform')
-  savePlatform(@Body() body: unknown) {
-    return writePlatform(this.db, body);
+  async savePlatform(@Me() ctx: Ctx, @Body() body: unknown) {
+    const saved = await writePlatform(this.db, body);
+    this.comms.forgetPlatform();
+    await platformAudit(
+      this.db,
+      ctx,
+      'SETTINGS',
+      'platform',
+      'platform',
+      Object.keys((body as object) ?? {}).join(', '),
+    );
+    return saved;
+  }
+
+  /** What the platform team changed outside shops: brands, platform settings. */
+  @Get('audit')
+  audit() {
+    return this.db.platformAudit.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
   }
 
   @Get('plans')

@@ -1180,3 +1180,17 @@ model Brand {
   createdAt    DateTime  @default(now())
   shops        Tenant[]
 }
+
+/// Changes the platform team makes outside any one shop: brands, platform settings.
+model PlatformAudit {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  userName  String?
+  action    String
+  entity    String
+  entityId  String?
+  summary   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

@@ -30,6 +30,7 @@ import { safeShop } from '../common/settings';
 const LOCK_AFTER = 5;
 const LOCK_MINUTES = 15;
 import { findBusinessType } from '../catalog/business-types';
+import { brandIdForHost } from '../admin/brands.controller';
 
 const password = z.string().min(8, 'password kam se kam 8 akshar').max(100);
 const register = z.object({
@@ -44,6 +45,8 @@ const register = z.object({
   password,
   plan: z.enum(PLAN_NAMES).default('Silver'),
   address: zs.opt,
+  // the web address the owner signed up on; a verified white-label brand claims the shop
+  host: z.string().trim().max(253).nullish(),
 });
 
 function setCookie(res: Response, token: string) {
@@ -80,9 +83,11 @@ export class AuthController {
     const known = findBusinessType(b.businessType);
     const group = known?.id ?? 'custom';
     const passwordHash = await passwords.hash(b.password);
+    const brandId = await brandIdForHost(this.db, b.host);
     const user = await this.db.$transaction(async (tx) => {
       const tenant = await tx.tenant.create({
         data: {
+          brandId,
           name: b.shopName,
           businessType: b.businessType,
           businessGroup: group,
@@ -246,7 +251,23 @@ export class AuthController {
   @Get('me')
   async me(@Me() ctx: Ctx) {
     const shop = ctx.tenantId
-      ? await this.db.tenant.findUnique({ where: { id: ctx.tenantId } })
+      ? await this.db.tenant.findUnique({
+          where: { id: ctx.tenantId },
+          include: {
+            brand: {
+              select: {
+                name: true,
+                logo: true,
+                theme: true,
+                color: true,
+                supportPhone: true,
+                supportEmail: true,
+                footer: true,
+                active: true,
+              },
+            },
+          },
+        })
       : null;
     return {
       user: {
