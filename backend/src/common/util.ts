@@ -99,7 +99,8 @@ function friendly(issue: z.core.$ZodIssue) {
         : 'sahi roop mein bharein';
     else msg = 'sahi roop mein bharein';
   }
-  return `${label}: ${msg}`;
+  // a whole-form rule (no single field) reads better without a label
+  return key ? `${label}: ${msg}` : msg;
 }
 
 export const zs = {

@@ -313,7 +313,11 @@ async function mainShop(db: Db) {
     EXPENSE: ['Rent', 'Bijli', 'Chai-pani', 'Transport'],
     ROUTE: ['Lanka route', 'Sigra route'],
   }))
-    for (const name of names) await owner.post('/r/masters', { kind, name });
+    for (const name of names)
+      // a new shop already starts with some of these lists
+      await owner.post('/r/masters', { kind, name }).catch((e: Error) => {
+        if (!/pehle se/.test(e.message)) throw e;
+      });
 
   const branch = await owner.post('/r/branches', {
     name: 'Sigra Branch',
@@ -664,10 +668,11 @@ async function mainShop(db: Db) {
     refundMode: 'CASH',
     reason: 'Packet khula tha',
   });
-  const wrong = await sell(counter, 3, {
+  // cancelled today: a bill from an earlier month can only be returned, not cancelled
+  const wrong = await sell(counter, 0, {
     lines: [{ productId: p.SURF1.id, qty: 1 }],
   });
-  await owner.post(`/sales/${wrong.id}/cancel`);
+  await owner.post(`/sales/${wrong.id}/cancel`, { reason: 'Galat bill bana' });
   await owner.post('/money/payments', {
     partyId: customers[2].id,
     amount: 1500,
