@@ -12,6 +12,7 @@ export default function Dashboard({ modules }: { modules: string[] }) {
   if (!d) return <Loading error={error} />;
   const todo = [
     d.approvals && ["/app/approvals", `${d.approvals} approval ki arzi`],
+    d.complaints && ["/app/requests", `${d.complaints} shikayat / return ka jawab baaki`],
     d.lowCount && ["/app/stock", `${d.lowCount} item ka stock kam hai`],
     d.expiring && ["/app/expiry", `${d.expiring} batch 30 din mein expire`],
     d.emiOverdue.count && ["/app/emi", `${d.emiOverdue.count} EMI kist late (${inr(d.emiOverdue.amount)})`],

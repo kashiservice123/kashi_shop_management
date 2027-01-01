@@ -1346,4 +1346,90 @@ describe('KSM role flows', () => {
       ).toBe(997);
     });
   });
+
+  describe('Customer', () => {
+    it('follows one order by link: bill, OTP, UPI amount, complaint and a single rating', async () => {
+      const { owner } = await h.shop('Kirana Store');
+      await ok(owner.patch('/account/shop', { upiId: 'shop@upi' }));
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Dal',
+          sku: 'DL',
+          sellingPrice: 120,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 10 }));
+      const c = await ok(
+        owner.post('/r/customers', { name: 'Neha', phone: '9444444441' }),
+      );
+      const other = await ok(
+        owner.post('/r/customers', { name: 'Other', phone: '9444444442' }),
+      );
+      await ok(
+        owner.post('/sales', {
+          partyId: other.id,
+          lines: [{ productId: p.id, qty: 5 }],
+          method: 'CREDIT',
+        }),
+      );
+      const sale = await ok(
+        owner.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 2 }],
+          method: 'CREDIT',
+          delivery: { address: 'Bhelupur' },
+        }),
+      );
+      const d = (await ok<any[]>(owner.get('/delivery'))).find(
+        (x) => x.saleId === sale.id,
+      );
+      const t = await ok(h.api().get(`/public/track/${d.trackToken}`));
+      expect(t).toMatchObject({
+        otp: d.otp,
+        cashToCollect: 240,
+        shop: { upiId: 'shop@upi' },
+        bill: { total: 240 },
+      });
+      expect(t.bill.lines).toEqual([{ name: 'Dal', quantity: 2, total: 240 }]);
+      // nothing about the khata or other customers
+      expect(JSON.stringify(t)).not.toContain('Other');
+      expect(t.bill.cost).toBeUndefined();
+      await fails(h.api().get('/public/track/not-a-real-token'), 404);
+      await ok(
+        h
+          .api(undefined, '10.5.5.5')
+          .post(`/public/track/${d.trackToken}/complaint`, {
+            message: 'Dal ka packet phata tha',
+          }),
+      );
+      const reqs = await ok<any[]>(owner.get('/requests'));
+      expect(reqs[0]).toMatchObject({ type: 'COMPLAINT', partyId: c.id });
+      await fails(
+        h.api().post(`/public/track/${d.trackToken}/review`, { rating: 5 }),
+        404,
+      );
+      await ok(
+        owner.post(`/delivery/${d.id}/status`, {
+          status: 'DELIVERED',
+          otp: d.otp,
+          cash: 240,
+        }),
+      );
+      expect(
+        (await ok(h.api().get(`/public/track/${d.trackToken}`))).otp,
+      ).toBeNull();
+      await ok(
+        h
+          .api(undefined, '10.5.5.6')
+          .post(`/public/track/${d.trackToken}/review`, { rating: 4 }),
+      );
+      await fails(
+        h
+          .api(undefined, '10.5.5.7')
+          .post(`/public/track/${d.trackToken}/review`, { rating: 1 }),
+        400,
+        /pehle hi/,
+      );
+    });
+  });
 });

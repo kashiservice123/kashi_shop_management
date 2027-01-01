@@ -159,6 +159,9 @@ export class ReportsController {
       ),
       openJobs: jobs,
       openDeliveries: deliveries,
+      complaints: await this.db.serviceRequest.count({
+        where: { tenantId: t, status: 'PENDING' },
+      }),
       approvals: await this.db.approval.count({
         where: { tenantId: t, status: 'PENDING' },
       }),

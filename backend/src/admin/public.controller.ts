@@ -13,7 +13,7 @@ import { PLAN_MODULES } from '../common/plans';
 import { notify } from '../common/audit';
 import { Public } from '../common/auth';
 import { Db } from '../common/db';
-import { parse, zs } from '../common/util';
+import { nextNumber, parse, zs } from '../common/util';
 import { BUSINESS_GROUPS } from '../catalog/business-types';
 import { DEMO_DOMAIN, DEMO_PASSWORD } from '../demo';
 import { readSite } from './site';
@@ -150,14 +150,63 @@ export class PublicController {
     return { ok: true };
   }
 
+  /** A complaint from the tracking link reaches the shop's requests screen. */
+  @Post('track/:token/complaint')
+  @Throttle({ default: { limit: 5, ttl: 3600_000 } })
+  async complaint(@Param('token') token: string, @Body() body: unknown) {
+    const b = parse(
+      z.object({ message: z.string().trim().min(5).max(1000) }),
+      body,
+    );
+    const d = await this.db.delivery.findUnique({
+      where: { trackToken: String(token) },
+    });
+    if (!d) throw new NotFoundException('Tracking link sahi nahi');
+    await this.db.$transaction(async (tx) => {
+      if (d.partyId)
+        await tx.serviceRequest.create({
+          data: {
+            tenantId: d.tenantId,
+            number: await nextNumber(tx, d.tenantId, 'REQ'),
+            type: 'COMPLAINT',
+            partyId: d.partyId,
+            refId: d.saleId,
+            message: `${d.number}: ${b.message}`,
+          },
+        });
+      await notify(
+        tx,
+        d.tenantId,
+        'Customer ki shikayat',
+        `${d.number}: ${b.message}`,
+        { role: 'OWNER' },
+      );
+    });
+    return { ok: true };
+  }
+
   /** Anyone holding the unguessable link can follow one delivery. */
   @Get('track/:token')
   async track(@Param('token') token: string) {
     const d = await this.db.delivery.findUnique({
       where: { trackToken: String(token) },
-      include: { tenant: { select: { name: true, phone: true } } },
+      include: { tenant: { select: { name: true, phone: true, upiId: true } } },
     });
     if (!d) throw new NotFoundException('Tracking link sahi nahi');
+    // only this order's bill: no khata, no other bills
+    const sale = d.saleId
+      ? await this.db.sale.findUnique({
+          where: { id: d.saleId },
+          select: {
+            number: true,
+            total: true,
+            paid: true,
+            returned: true,
+            status: true,
+            lines: { select: { name: true, quantity: true, total: true } },
+          },
+        })
+      : null;
     const done = ['DELIVERED', 'CANCELLED', 'FAILED'].includes(d.status);
     const driver =
       d.driverId && !done
@@ -184,6 +233,7 @@ export class PublicController {
       shop: d.tenant,
       driver,
       cashToCollect: d.cashToCollect,
+      bill: sale,
       otp: done ? null : d.otp,
       history: (d.history as any[]).map((h) => ({
         status: h.status,

@@ -254,6 +254,22 @@ export class AutomationService implements OnApplicationBootstrap {
           { key: `job:${j.id}:${day}` },
         );
       }
+      // a customer's complaint should get an answer within a day
+      for (const r of await this.db.serviceRequest.findMany({
+        where: {
+          status: 'PENDING',
+          createdAt: { lt: addDays(new Date(), -1) },
+        },
+        take: 1000,
+      })) {
+        await notify(
+          this.db,
+          r.tenantId,
+          '24 ghante se jawab baaki',
+          `${r.number}: ${r.message.slice(0, 80)}`,
+          { role: 'OWNER', key: `req24:${r.id}` },
+        );
+      }
       await this.lowStockMail(day);
       if (expired.count) this.log.log(`${expired.count} subscriptions expired`);
     } catch (e: any) {
