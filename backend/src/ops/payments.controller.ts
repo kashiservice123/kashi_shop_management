@@ -30,6 +30,7 @@ import {
   Roles,
 } from '../common/auth';
 import { Db } from '../common/db';
+import { setRequestTenant } from '../common/tenant-db';
 import { owned, parse, r2, zs, parsePatch } from '../common/util';
 import { open, seal } from '../comms/secret';
 import { balances } from './money.service';
@@ -401,6 +402,8 @@ export class PaymentsController {
     });
     if (!claim.count) return { ok: true, repeat: true };
     if (ev.status !== 'PAID') return { ok: true, status: ev.status };
+    // a shop payment is booked in the shop's own database if it has one
+    if (i.kind !== 'PLAN' && i.tenantId) setRequestTenant(i.tenantId);
     await this.db.$transaction(async (tx) => {
       if (i.kind === 'PLAN' && i.refId) {
         await activateInvoice(tx, i.refId, 'Online payment', ev.ref);

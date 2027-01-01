@@ -2,7 +2,7 @@
 
 import {
   AlarmClock, ArrowLeftRight, Banknote, BarChart3, Bell, Boxes, Building2, CalendarCheck, CalendarClock, ChefHat, ClipboardCheck, ClipboardList, CreditCard, Factory, FileText,
-  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, Palette, History, HelpCircle, ShoppingCart, Store,
+  Database, Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, Palette, History, HelpCircle, ShoppingCart, Store,
   Truck, Undo2, UserCog, Users, Wallet, Warehouse, Wrench, X, AlertTriangle, PiggyBank, Percent, Tags, KeyRound, ChevronDown, Lock, PanelLeft, Plus, Search,
 } from "lucide-react";
 import Link from "next/link";
@@ -35,7 +35,7 @@ const ICONS: Record<string, LucideIcon> = {
   reports: BarChart3, staff: UserCog, attendance: CalendarCheck, salary: PiggyBank, roles: ShieldCheck, issues: LifeBuoy, log: ScrollText, myplan: CreditCard, settings: Settings,
   sahome: LayoutDashboard, sashops: Store, sasubs: Banknote, saplans: CreditCard, salead: PhoneCall, tickets: LifeBuoy, portal: FileText, shop: ShoppingCart, claim: Undo2, requests: Undo2, pack: Package, vehicles: Truck, masters: Tags, guide: LifeBuoy,
   agents: Users, mywork: CalendarCheck, leaves: CalendarClock, performance: BarChart3, messages: Bell, myagent: Wallet,
-  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck, approvals: ClipboardCheck, saplatform: Settings, sabrands: Palette, saaudit: History,
+  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck, approvals: ClipboardCheck, saplatform: Settings, sabrands: Palette, saowndb: Database, saaudit: History,
 };
 
 export type Me = { user: { id: string; name: string; role: string }; modules: string[]; locked?: string[]; shop: any };
@@ -87,6 +87,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "saweb": return <admin.AdminSite />;
     case "saplatform": return <admin.AdminPlatform />;
     case "sabrands": return <admin.AdminBrands />;
+    case "saowndb": return <admin.AdminOwnDb />;
     case "saaudit": return <admin.AdminAudit />;
     case "sasupport": return <admin.AdminSupport />;
     case "claim": return <Portal tab="claim" />;

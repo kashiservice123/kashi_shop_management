@@ -10,7 +10,7 @@ Roles: Super Admin, Support, Owner, Manager, Cashier, Accountant, Godam keeper, 
 
 - [Login aur keys](docs/CREDENTIALS.md): har role ka demo login, kaun si key kahan bharni hai
 - [Har role ki guide](docs/ROLES.md): har role ki screens aur kis button se kahan pahunchte hain
-- [Pro plan: alag database](docs/DEDICATED.md): bade grahak ke liye apna server aur database
+- [Dukaan ka apna database (Pro)](docs/DEDICATED.md): super admin panel se dukaan ko uske apne database par le jana aur wapas lana
 - [Saari API](docs/API.md): method, kaam, kaun chala sakta hai aur kul ginti; Swagger: `http://localhost:4600/api/docs`
 
 ## Chalane ke liye (local)

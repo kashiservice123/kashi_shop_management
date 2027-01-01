@@ -5,6 +5,7 @@ import {
   Injectable,
   SetMetadata,
   UnauthorizedException,
+  ServiceUnavailableException,
   createParamDecorator,
   applyDecorators,
   Logger,
@@ -15,6 +16,7 @@ import * as jwt from 'jsonwebtoken';
 import { Db } from './db';
 import { ALL_MODULES, DEFAULT_ROLES } from './permissions';
 import { planModules } from './plans';
+import { downTenants, movingTenants, setRequestTenant } from './tenant-db';
 
 export type Ctx = {
   userId: string;
@@ -130,6 +132,20 @@ export class AuthGuard implements CanActivate {
       ),
     };
     req.ctx = ctx;
+    // from here on, this request's data calls go to the shop's own database if it has one
+    setRequestTenant(user.tenantId);
+    if (user.tenantId && downTenants.has(user.tenantId))
+      throw new ServiceUnavailableException(
+        'Dukaan ka apna database abhi jawab nahi de raha. Thodi der baad koshish karein.',
+      );
+    if (
+      user.tenantId &&
+      movingTenants.has(user.tenantId) &&
+      req.method !== 'GET'
+    )
+      throw new ServiceUnavailableException(
+        'Dukaan ka data naye database mein ja raha hai. 2-3 minute baad dobara karein.',
+      );
 
     const roles = meta<string[]>('roles');
     if (roles && !roles.includes(ctx.role))

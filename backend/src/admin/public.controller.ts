@@ -13,6 +13,7 @@ import { PLAN_MODULES } from '../common/plans';
 import { notify } from '../common/audit';
 import { Public } from '../common/auth';
 import { Db } from '../common/db';
+import { ownClient, ownDbTenants, setRequestTenant } from '../common/tenant-db';
 import { nextNumber, parse, zs } from '../common/util';
 import { BUSINESS_GROUPS } from '../catalog/business-types';
 import { DEMO_DOMAIN, DEMO_PASSWORD } from '../demo';
@@ -97,10 +98,29 @@ export class PublicController {
     return { ok: true };
   }
 
+  /** A tracking link works for shops on their own database too: find whose delivery it is. */
+  private async trackShop(token: string) {
+    const here = await this.db.delivery.findUnique({
+      where: { trackToken: String(token) },
+      select: { tenantId: true },
+    });
+    if (here) return;
+    for (const tenantId of ownDbTenants()) {
+      const d = await ownClient(tenantId)
+        ?.delivery.findUnique({
+          where: { trackToken: String(token) },
+          select: { id: true },
+        })
+        .catch(() => null);
+      if (d) return setRequestTenant(tenantId);
+    }
+  }
+
   /** The customer rates the delivery once; it counts for the driver and whoever billed. */
   @Post('track/:token/review')
   @Throttle({ default: { limit: 10, ttl: 3600_000 } })
   async review(@Param('token') token: string, @Body() body: unknown) {
+    await this.trackShop(token);
     const b = parse(
       z.object({
         rating: z.coerce.number().int().min(1).max(5),
@@ -154,6 +174,7 @@ export class PublicController {
   @Post('track/:token/complaint')
   @Throttle({ default: { limit: 5, ttl: 3600_000 } })
   async complaint(@Param('token') token: string, @Body() body: unknown) {
+    await this.trackShop(token);
     const b = parse(
       z.object({ message: z.string().trim().min(5).max(1000) }),
       body,
@@ -188,6 +209,7 @@ export class PublicController {
   /** Anyone holding the unguessable link can follow one delivery. */
   @Get('track/:token')
   async track(@Param('token') token: string) {
+    await this.trackShop(token);
     const d = await this.db.delivery.findUnique({
       where: { trackToken: String(token) },
       include: { tenant: { select: { name: true, phone: true, upiId: true } } },

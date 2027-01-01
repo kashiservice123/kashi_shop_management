@@ -3,7 +3,10 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { PrismaClient } from '@prisma/client';
 import { Db } from '../src/common/db';
+import { detachAll } from '../src/common/tenant-db';
+import { OwnDbController } from '../src/admin/own-db.controller';
 import * as passwords from '../src/common/password';
 import { configure } from '../src/setup';
 
@@ -957,5 +960,139 @@ describe('KSM API', () => {
       .expect(400);
     await owner.get('/auth/me').expect(401);
     await login(email, 'brandnew123');
+  });
+
+  it('moves a shop to its own database and back, without losing a bill', async () => {
+    // a second local database plays the shop's own server
+    const ownName = `ksm_own_${run}`;
+    await db.$executeRawUnsafe(`CREATE DATABASE "${ownName}"`);
+    const platformUrl = new URL(process.env.DATABASE_URL!);
+    const ownUrl = new URL(platformUrl.toString());
+    ownUrl.pathname = `/${ownName}`;
+    const own = new PrismaClient({
+      datasources: { db: { url: ownUrl.toString() } },
+    });
+    const plain = new PrismaClient(); // the platform database, without routing
+    let tenantId = '';
+    try {
+      const ownerToken = await shop('Kirana Store');
+      const owner = api(ownerToken);
+      const me = await ok(owner.get('/auth/me'));
+      tenantId = me.user?.tenantId ?? me.shop?.id;
+      const item = await ok(
+        owner.post('/r/products', {
+          name: 'Atta',
+          sku: 'AT',
+          sellingPrice: 50,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: item.id, qty: 20 }));
+      await ok(
+        owner.post('/sales', { lines: [{ productId: item.id, qty: 2 }] }),
+      );
+
+      // the owner asks; the super admin sets it up
+      expect(
+        await ok(
+          owner.post('/account/own-db', { note: 'Apna server chahiye' }),
+        ),
+      ).toMatchObject({ status: 'REQUESTED' });
+      await db.user.create({
+        data: {
+          email: `od${run}@test.in`,
+          name: 'SA',
+          role: 'SUPERADMIN',
+          passwordHash: await passwords.hash('password123'),
+        },
+      });
+      const admin = api(await login(`od${run}@test.in`));
+      await admin
+        .put(`/admin/own-db/${tenantId}`, { url: process.env.DATABASE_URL })
+        .expect(400);
+      await ok(
+        admin.put(`/admin/own-db/${tenantId}`, { url: ownUrl.toString() }),
+      );
+      await admin.post(`/admin/own-db/${tenantId}/move`).expect(400); // steps in order
+      expect(
+        await ok(admin.post(`/admin/own-db/${tenantId}/test`)),
+      ).toMatchObject({ ok: true, hasTables: false });
+      await ok(admin.post(`/admin/own-db/${tenantId}/migrate`));
+      const moved = await ok(admin.post(`/admin/own-db/${tenantId}/move`));
+      expect(moved).toMatchObject({ status: 'ACTIVE' });
+      expect(moved.url).toBeUndefined();
+      expect(await plain.sale.count({ where: { tenantId } })).toBe(0);
+      expect(await own.sale.count({ where: { tenantId } })).toBe(1);
+
+      // the shop works as before; new bills go to its own database only
+      await ok(
+        owner.post('/sales', { lines: [{ productId: item.id, qty: 3 }] }),
+      );
+      expect((await ok(owner.get('/sales'))).items).toHaveLength(2);
+      expect(await own.sale.count({ where: { tenantId } })).toBe(2);
+      expect(await plain.sale.count({ where: { tenantId } })).toBe(0);
+      const stock = await own.stock.aggregate({
+        where: { tenantId },
+        _sum: { quantity: true },
+      });
+      expect(Number(stock._sum.quantity)).toBe(15);
+
+      // after a restart the shop is connected to its database again before any request
+      await detachAll();
+      await app.get(OwnDbController).onModuleInit();
+      expect((await ok(owner.get('/sales'))).items).toHaveLength(2);
+
+      // logins stay on the platform, so new staff can sign in and work
+      const mail = `odc${run}@test.in`;
+      await ok(
+        owner.post('/staff', {
+          name: 'Ravi',
+          email: mail,
+          password: 'password123',
+          role: 'CASHIER',
+        }),
+      );
+      expect(await plain.user.count({ where: { email: mail } })).toBe(1);
+      const cashier = api(await login(mail));
+      await ok(
+        cashier.post('/sales', { lines: [{ productId: item.id, qty: 1 }] }),
+      );
+      expect(await own.sale.count({ where: { tenantId } })).toBe(3);
+
+      // plan changes made on the platform reach the shop's copy of its row
+      await db.tenant.update({
+        where: { id: tenantId },
+        data: { phone: '9000000001' },
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      expect(
+        (await own.tenant.findUnique({ where: { id: tenantId } }))?.phone,
+      ).toBe('9000000001');
+      // a shop on another database never shows up in this one's lists
+      expect(
+        (await ok(admin.get('/admin/own-db'))).find(
+          (r: any) => r.tenantId === tenantId,
+        ),
+      ).toMatchObject({ status: 'ACTIVE', hasUrl: true });
+
+      // back to the platform, with everything made meanwhile
+      expect(
+        await ok(admin.post(`/admin/own-db/${tenantId}/return`)),
+      ).toMatchObject({ status: 'RETURNED' });
+      expect(await plain.sale.count({ where: { tenantId } })).toBe(3);
+      expect((await ok(owner.get('/sales'))).items).toHaveLength(3);
+      await ok(
+        owner.post('/sales', { lines: [{ productId: item.id, qty: 1 }] }),
+      );
+      expect(await plain.sale.count({ where: { tenantId } })).toBe(4);
+      expect(await own.sale.count({ where: { tenantId } })).toBe(3);
+    } finally {
+      // a failed run must not leave a shop pointing at a database that is about to go
+      if (tenantId) await plain.tenantDb.deleteMany({ where: { tenantId } });
+      await own.$disconnect();
+      await plain.$disconnect();
+      await db.$executeRawUnsafe(
+        `DROP DATABASE IF EXISTS "${ownName}" WITH (FORCE)`,
+      );
+    }
   });
 });
