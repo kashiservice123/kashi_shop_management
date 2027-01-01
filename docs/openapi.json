@@ -1,0 +1,6488 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "operationId": "AuthController_register",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "AuthController_logout",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "operationId": "AuthController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/password": {
+      "post": {
+        "operationId": "AuthController_change",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/forgot": {
+      "post": {
+        "operationId": "ResetController_forgot",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Always answers the same way, so it cannot be used to find out who has an account.",
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/auth/reset": {
+      "post": {
+        "operationId": "ResetController_reset",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auth"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/comms/settings": {
+      "get": {
+        "operationId": "CommsController_settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "CommsController_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/comms/test": {
+      "post": {
+        "operationId": "CommsController_test",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/comms/send": {
+      "post": {
+        "operationId": "CommsController_send",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A bill or a payment reminder; the wording is fixed here, not by the caller.",
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos / customers / cash",
+        "x-access": "Screen permission: bills / pos / customers / cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/comms/log": {
+      "get": {
+        "operationId": "CommsController_logs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Screen permission: messages",
+        "x-access": "Screen permission: messages",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/names": {
+      "get": {
+        "operationId": "TeamController_names",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Who can be picked as \"served by\" on a bill.",
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Screen permission: pos / performance",
+        "x-access": "Screen permission: pos / performance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/me": {
+      "get": {
+        "operationId": "TeamController_me",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/checkin": {
+      "post": {
+        "operationId": "TeamController_checkIn",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/checkout": {
+      "post": {
+        "operationId": "TeamController_checkOut",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/leave": {
+      "post": {
+        "operationId": "TeamController_askLeave",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/leaves": {
+      "get": {
+        "operationId": "TeamController_leaves",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Screen permission: leaves / attendance",
+        "x-access": "Screen permission: leaves / attendance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/leaves/{id}/decide": {
+      "post": {
+        "operationId": "TeamController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Approving a leave marks those days on the attendance register.",
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Screen permission: leaves / attendance",
+        "x-access": "Screen permission: leaves / attendance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/performance": {
+      "get": {
+        "operationId": "TeamController_performance",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Who handled how many customers, bills, repairs and deliveries.",
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Screen permission: performance",
+        "x-access": "Screen permission: performance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/{id}/activity": {
+      "get": {
+        "operationId": "TeamController_activity",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Every bill and product one employee handled.",
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Screen permission: performance",
+        "x-access": "Screen permission: performance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/team/reviews": {
+      "post": {
+        "operationId": "TeamController_review",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "team"
+        ],
+        "description": "**Kaun:** Screen permission: performance",
+        "x-access": "Screen permission: performance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/list": {
+      "get": {
+        "operationId": "AgentsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Names only, for the billing screen.",
+        "tags": [
+          "agents"
+        ],
+        "description": "**Kaun:** Screen permission: pos / agents / staff",
+        "x-access": "Screen permission: pos / agents / staff",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/summary": {
+      "get": {
+        "operationId": "AgentsController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "agents"
+        ],
+        "description": "**Kaun:** Screen permission: agents",
+        "x-access": "Screen permission: agents",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/mine": {
+      "get": {
+        "operationId": "AgentsController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "An agent's own login sees only this.",
+        "tags": [
+          "agents"
+        ],
+        "description": "**Kaun:** Role: AGENT",
+        "x-access": "Role: AGENT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/{id}": {
+      "get": {
+        "operationId": "AgentsController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "agents"
+        ],
+        "description": "**Kaun:** Screen permission: agents",
+        "x-access": "Screen permission: agents",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/agents/{id}/pay": {
+      "post": {
+        "operationId": "AgentsController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "agents"
+        ],
+        "description": "**Kaun:** Screen permission: agents",
+        "x-access": "Screen permission: agents",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/approvals": {
+      "get": {
+        "operationId": "ApprovalsController_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Deciders see everything; others see their own requests.",
+        "tags": [
+          "approvals"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "ApprovalsController_ask",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "approvals"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/approvals/{id}/decide": {
+      "post": {
+        "operationId": "ApprovalsController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "approvals"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shifts/current": {
+      "get": {
+        "operationId": "ShiftsController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shifts/open": {
+      "post": {
+        "operationId": "ShiftsController_open",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Screen permission: pos / cash",
+        "x-access": "Screen permission: pos / cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shifts/close": {
+      "post": {
+        "operationId": "ShiftsController_close",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Screen permission: pos / cash",
+        "x-access": "Screen permission: pos / cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shifts": {
+      "get": {
+        "operationId": "ShiftsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Day close review: every cashier's count against the system.",
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Screen permission: cash / reports",
+        "x-access": "Screen permission: cash / reports",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shifts/held": {
+      "get": {
+        "operationId": "ShiftsController_held",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Screen permission: pos",
+        "x-access": "Screen permission: pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "ShiftsController_hold",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Screen permission: pos",
+        "x-access": "Screen permission: pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/shifts/held/{id}": {
+      "delete": {
+        "operationId": "ShiftsController_unhold",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "shifts"
+        ],
+        "description": "**Kaun:** Screen permission: pos",
+        "x-access": "Screen permission: pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/godam/grn": {
+      "get": {
+        "operationId": "GodamController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: purchase / stock",
+        "x-access": "Screen permission: purchase / stock",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "GodamController_receive",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Goods arrived: count against the PO, short / damaged / excess, batch and serials.",
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: purchase / stock",
+        "x-access": "Screen permission: purchase / stock",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/godam/grn/{id}/approve": {
+      "post": {
+        "operationId": "GodamController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: purchase",
+        "x-access": "Screen permission: purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/godam/grn/{id}/reject": {
+      "post": {
+        "operationId": "GodamController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: purchase",
+        "x-access": "Screen permission: purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/godam/picklist": {
+      "get": {
+        "operationId": "GodamController_picklist",
+        "parameters": [
+          {
+            "name": "ids",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "What to pick for open deliveries (or chosen ones), in rack order, earliest expiry first.",
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: pack / stock / delivery",
+        "x-access": "Screen permission: pack / stock / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/godam/returns": {
+      "get": {
+        "operationId": "GodamController_returns",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Goods a driver or delivery boy brought back, waiting to be counted into the godown.",
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: stock / pack / delivery",
+        "x-access": "Screen permission: stock / pack / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/godam/returns/{id}": {
+      "post": {
+        "operationId": "GodamController_receiveReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Good pieces back into stock, damaged ones stay out; missing pieces go on the carrier's khata.",
+        "tags": [
+          "godam"
+        ],
+        "description": "**Kaun:** Screen permission: stock / pack",
+        "x-access": "Screen permission: stock / pack",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips": {
+      "get": {
+        "operationId": "TripsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: delivery / tracking / vehicles",
+        "x-access": "Screen permission: delivery / tracking / vehicles",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "TripsController_plan",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The owner plans a trip: driver, vehicle, which orders.",
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: delivery",
+        "x-access": "Screen permission: delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips/{id}": {
+      "get": {
+        "operationId": "TripsController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: delivery / tracking / vehicles",
+        "x-access": "Screen permission: delivery / tracking / vehicles",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips/{id}/load": {
+      "post": {
+        "operationId": "TripsController_scan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The driver scans each packet onto the vehicle.",
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: tracking / delivery",
+        "x-access": "Screen permission: tracking / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips/{id}/start": {
+      "post": {
+        "operationId": "TripsController_start",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Start only with everything loaded, papers valid, e-way bill if needed and old cash settled.",
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: tracking / delivery",
+        "x-access": "Screen permission: tracking / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips/{id}/return": {
+      "post": {
+        "operationId": "TripsController_back",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Back at the shop: end km, fuel and expenses; cash expected is worked out.",
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: tracking / delivery",
+        "x-access": "Screen permission: tracking / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips/{id}/settle": {
+      "post": {
+        "operationId": "TripsController_settle",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Office counts the driver's cash; a gap goes on the driver's khata.",
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: cash / delivery",
+        "x-access": "Screen permission: cash / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/trips/{id}/cancel": {
+      "post": {
+        "operationId": "TripsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "trips"
+        ],
+        "description": "**Kaun:** Screen permission: delivery",
+        "x-access": "Screen permission: delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/subscriptions": {
+      "get": {
+        "operationId": "RoutesController_subscriptions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / delivery",
+        "x-access": "Screen permission: empties / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "RoutesController_subscribe",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / delivery",
+        "x-access": "Screen permission: empties / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/subscriptions/{id}/recharge": {
+      "post": {
+        "operationId": "RoutesController_recharge",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The customer pays in advance; the money sits on their khata as advance.",
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / cash / delivery",
+        "x-access": "Screen permission: empties / cash / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/today": {
+      "get": {
+        "operationId": "RoutesController_today",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Today's round, made from the active subscriptions (paused ones left out).\nA delivery boy sees only their own customers.",
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / delivery / tracking",
+        "x-access": "Screen permission: empties / delivery / tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/drops/{id}": {
+      "post": {
+        "operationId": "RoutesController_drop",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "At the door: how much was given (extra or less), skipped, jars given and taken back.",
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / delivery / tracking",
+        "x-access": "Screen permission: empties / delivery / tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/close": {
+      "post": {
+        "operationId": "RoutesController_close",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "End of round: milk taken out = delivered + brought back + wastage (with a reason).",
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / delivery / tracking",
+        "x-access": "Screen permission: empties / delivery / tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/bill-month": {
+      "post": {
+        "operationId": "RoutesController_billMonth",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Month bill from the actual drops: one udhaar bill per customer; advance on the khata pays it.",
+        "tags": [
+          "routes"
+        ],
+        "description": "**Kaun:** Screen permission: empties / bills",
+        "x-access": "Screen permission: empties / bills",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/comms/gateway": {
+      "get": {
+        "operationId": "PaymentsController_gateway",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "PaymentsController_saveGateway",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The owner enters their own gateway keys; empty secret boxes keep what is saved.",
+        "tags": [
+          "comms"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payments/link": {
+      "post": {
+        "operationId": "PaymentsController_link",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A payment link for a bill or for what a customer owes, to send on WhatsApp / SMS.",
+        "tags": [
+          "payments"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos / customers / cash",
+        "x-access": "Screen permission: bills / pos / customers / cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/invoices/{id}/pay": {
+      "post": {
+        "operationId": "PaymentsController_payInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The owner pays a plan invoice online; the plan switches on by itself when paid.",
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/public/pay/{token}": {
+      "get": {
+        "operationId": "PaymentsController_payPage",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The pay page: what is being paid and whether it went through.",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/pay/{token}/dummy": {
+      "post": {
+        "operationId": "PaymentsController_dummyPay",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Test mode only: the pay page plays the bank. It sends the same signed webhook a real\ngateway would, so the whole automatic flow is exercised.",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/webhooks/{provider}": {
+      "post": {
+        "operationId": "PaymentsController_platformHook",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Platform webhook (plan payments).",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/webhooks/{provider}/{tenantId}": {
+      "post": {
+        "operationId": "PaymentsController_shopHook",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "A shop's own webhook (customer payments).",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/brand": {
+      "get": {
+        "operationId": "BrandsController_brand",
+        "parameters": [
+          {
+            "name": "host",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/admin/brands": {
+      "get": {
+        "operationId": "BrandsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "BrandsController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/brands/{id}": {
+      "patch": {
+        "operationId": "BrandsController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "BrandsController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/brands/{id}/verify": {
+      "post": {
+        "operationId": "BrandsController_verify",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/shops/{id}/brand": {
+      "put": {
+        "operationId": "BrandsController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Puts a shop under a brand, or back on the platform's own brand (brandId null).",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/domain": {
+      "get": {
+        "operationId": "BrandsController_myDomain",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "BrandsController_setDomain",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/domain/verify": {
+      "post": {
+        "operationId": "BrandsController_verifyMine",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/quotes": {
+      "get": {
+        "operationId": "QuotesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quotes"
+        ],
+        "description": "**Kaun:** Screen permission: pos / bills",
+        "x-access": "Screen permission: pos / bills",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "QuotesController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "quotes"
+        ],
+        "description": "**Kaun:** Screen permission: pos / bills",
+        "x-access": "Screen permission: pos / bills",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}": {
+      "get": {
+        "operationId": "QuotesController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "quotes"
+        ],
+        "description": "**Kaun:** Screen permission: pos / bills",
+        "x-access": "Screen permission: pos / bills",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/convert": {
+      "post": {
+        "operationId": "QuotesController_convert",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The customer agreed: the quote becomes a normal bill at the quoted prices.",
+        "tags": [
+          "quotes"
+        ],
+        "description": "**Kaun:** Screen permission: pos / bills",
+        "x-access": "Screen permission: pos / bills",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/public/health": {
+      "get": {
+        "operationId": "PublicController_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/business-types": {
+      "get": {
+        "operationId": "PublicController_types",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/site": {
+      "get": {
+        "operationId": "PublicController_site",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/demo-logins": {
+      "get": {
+        "operationId": "PublicController_demoLogins",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Ready-made logins for trying the app; only when DEMO_LOGINS=true is set on the server.",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/plans": {
+      "get": {
+        "operationId": "PublicController_plans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/lead": {
+      "post": {
+        "operationId": "PublicController_lead",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/track/{token}/review": {
+      "post": {
+        "operationId": "PublicController_review",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The customer rates the delivery once; it counts for the driver and whoever billed.",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/track/{token}/complaint": {
+      "post": {
+        "operationId": "PublicController_complaint",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A complaint from the tracking link reaches the shop's requests screen.",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/public/track/{token}": {
+      "get": {
+        "operationId": "PublicController_track",
+        "parameters": [
+          {
+            "name": "token",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Anyone holding the unguessable link can follow one delivery.",
+        "tags": [
+          "public"
+        ],
+        "description": "**Kaun:** Public (login nahi chahiye)",
+        "x-access": "Public (login nahi chahiye)",
+        "security": []
+      }
+    },
+    "/api/v1/admin/stats": {
+      "get": {
+        "operationId": "AdminController_stats",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/shops": {
+      "get": {
+        "operationId": "AdminController_shops",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/shops/bulk": {
+      "post": {
+        "operationId": "AdminController_bulk",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/shops/{id}": {
+      "patch": {
+        "operationId": "AdminController_shop",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/usage": {
+      "get": {
+        "operationId": "AdminController_usage",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Who uses KSM and who is stuck: bills in 30 days, last login, limits used.\nNo bill for 7 days on a shop older than a week is tagged AT_RISK.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/security": {
+      "get": {
+        "operationId": "AdminController_security",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Recent failed logins and locked accounts, for spotting attacks.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/unlock": {
+      "post": {
+        "operationId": "AdminController_unlock",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Unlock an account that was locked by wrong passwords.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/shops/{id}/peek": {
+      "get": {
+        "operationId": "AdminController_peek",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Support sees a shop's summary only while its owner allows it (Settings > Support access).\nEvery look is written to the shop's activity log and the owner is told.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/invoices": {
+      "get": {
+        "operationId": "AdminController_invoices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/invoices/{id}/paid": {
+      "post": {
+        "operationId": "AdminController_paid",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/platform": {
+      "get": {
+        "operationId": "AdminController_platform",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Payment gateway, mail, SMS and branding for the whole platform (secrets never shown).",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "AdminController_savePlatform",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/audit": {
+      "get": {
+        "operationId": "AdminController_audit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "What the platform team changed outside shops: brands, platform settings.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/plans": {
+      "get": {
+        "operationId": "AdminController_plans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/plans/{id}": {
+      "patch": {
+        "operationId": "AdminController_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/addons": {
+      "post": {
+        "operationId": "AdminController_addon",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/leads": {
+      "get": {
+        "operationId": "AdminController_leads",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Leads, each marked when the same mobile already has a lead or a shop.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/leads/{id}": {
+      "patch": {
+        "operationId": "AdminController_lead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "AdminController_dropLead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/leads/bulk-delete": {
+      "post": {
+        "operationId": "AdminController_dropLeads",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/tickets": {
+      "get": {
+        "operationId": "AdminController_tickets",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/tickets/{id}/reply": {
+      "post": {
+        "operationId": "AdminController_reply",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/setup": {
+      "get": {
+        "operationId": "AdminController_setup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "How far each shop has got, from first product to first bill.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/site": {
+      "get": {
+        "operationId": "AdminController_site",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "AdminController_saveSite",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/types": {
+      "get": {
+        "operationId": "AdminController_types",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "Built-in business types and the ones shop owners typed themselves.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/support": {
+      "get": {
+        "operationId": "AdminController_support",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_addSupport",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/support/{id}": {
+      "delete": {
+        "operationId": "AdminController_dropSupport",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/shops/{id}/password": {
+      "post": {
+        "operationId": "AdminController_resetOwner",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "For an owner who forgot the password; signs out their other devices.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/shop": {
+      "get": {
+        "operationId": "AccountController_shop",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "AccountController_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Screen permission: settings",
+        "x-access": "Screen permission: settings",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/rules": {
+      "patch": {
+        "operationId": "AccountController_rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Shop rules: role limits, shift, COD limit, return window... (owner only)",
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/support-access": {
+      "post": {
+        "operationId": "AccountController_supportAccess",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The owner lets KSM support look at this shop for a while, or takes it back.",
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/delete-request": {
+      "post": {
+        "operationId": "AccountController_requestDelete",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The owner asks for the shop and all its data to be deleted. Nothing goes at once:\nafter 30 days it is removed by itself, and until then the owner can take it back.",
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "AccountController_cancelDelete",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/notifications": {
+      "get": {
+        "operationId": "AccountController_notifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/notifications/read": {
+      "post": {
+        "operationId": "AccountController_read",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Login kiya hua koi bhi user",
+        "x-access": "Login kiya hua koi bhi user",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/plan": {
+      "get": {
+        "operationId": "AccountController_plan",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Screen permission: myplan",
+        "x-access": "Screen permission: myplan",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "AccountController_change",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Raises an invoice. The plan switches once payment is confirmed by the platform.",
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/invoices/{id}/reference": {
+      "post": {
+        "operationId": "AccountController_reference",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff": {
+      "get": {
+        "operationId": "StaffController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: staff / salary / attendance",
+        "x-access": "Screen permission: staff / salary / attendance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "StaffController_add",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: staff",
+        "x-access": "Screen permission: staff",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/{id}": {
+      "patch": {
+        "operationId": "StaffController_edit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: staff",
+        "x-access": "Screen permission: staff",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "StaffController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: staff",
+        "x-access": "Screen permission: staff",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/bulk-delete": {
+      "post": {
+        "operationId": "StaffController_removeMany",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: staff",
+        "x-access": "Screen permission: staff",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/roles": {
+      "get": {
+        "operationId": "StaffController_roles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: roles / staff",
+        "x-access": "Screen permission: roles / staff",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "StaffController_saveRole",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Create a custom role or change what an existing role can open.",
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: roles",
+        "x-access": "Screen permission: roles",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/roles/{role}": {
+      "delete": {
+        "operationId": "StaffController_dropRole",
+        "parameters": [
+          {
+            "name": "role",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/attendance": {
+      "get": {
+        "operationId": "StaffController_attendance",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: attendance / salary",
+        "x-access": "Screen permission: attendance / salary",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "StaffController_mark",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: attendance",
+        "x-access": "Screen permission: attendance",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/salary": {
+      "get": {
+        "operationId": "StaffController_salary",
+        "parameters": [
+          {
+            "name": "month",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Salary = monthly pay less unpaid absences, less any advance.",
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: salary",
+        "x-access": "Screen permission: salary",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/salary/pay": {
+      "post": {
+        "operationId": "StaffController_paySalary",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: salary",
+        "x-access": "Screen permission: salary",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/staff/salary/advance": {
+      "post": {
+        "operationId": "StaffController_advance",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "staff"
+        ],
+        "description": "**Kaun:** Screen permission: salary",
+        "x-access": "Screen permission: salary",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/credit-otp": {
+      "post": {
+        "operationId": "SalesController_creditOtp",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Sends the customer a code to read out before a bill goes on their udhaar.",
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: pos",
+        "x-access": "Screen permission: pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales": {
+      "get": {
+        "operationId": "SalesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos / returns / kitchen",
+        "x-access": "Screen permission: bills / pos / returns / kitchen",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "SalesController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: pos",
+        "x-access": "Screen permission: pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/summary": {
+      "get": {
+        "operationId": "SalesController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos / returns",
+        "x-access": "Screen permission: bills / pos / returns",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/{id}": {
+      "get": {
+        "operationId": "SalesController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos / returns",
+        "x-access": "Screen permission: bills / pos / returns",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/{id}/cancel": {
+      "post": {
+        "operationId": "SalesController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Owner / manager cancel at once; anyone else's cancel waits for their approval.",
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos",
+        "x-access": "Screen permission: bills / pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/{id}/print": {
+      "post": {
+        "operationId": "SalesController_print",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Printing again marks the copy DUPLICATE.",
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: bills / pos",
+        "x-access": "Screen permission: bills / pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/{id}/kitchen": {
+      "post": {
+        "operationId": "SalesController_kitchen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: kitchen",
+        "x-access": "Screen permission: kitchen",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sales/{id}/return": {
+      "post": {
+        "operationId": "SalesController_giveBack",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "sales"
+        ],
+        "description": "**Kaun:** Screen permission: returns",
+        "x-access": "Screen permission: returns",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/money/dues": {
+      "get": {
+        "operationId": "MoneyController_dues",
+        "parameters": [
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "money"
+        ],
+        "description": "**Kaun:** Screen permission: customers / paisa / pos",
+        "x-access": "Screen permission: customers / paisa / pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/money/khata/{partyId}": {
+      "get": {
+        "operationId": "MoneyController_khata",
+        "parameters": [
+          {
+            "name": "partyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "money"
+        ],
+        "description": "**Kaun:** Screen permission: customers / suppliers / paisa",
+        "x-access": "Screen permission: customers / suppliers / paisa",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/money/payments": {
+      "post": {
+        "operationId": "MoneyController_pay",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Collect from a customer or pay a supplier.",
+        "tags": [
+          "money"
+        ],
+        "description": "**Kaun:** Screen permission: customers / suppliers / paisa / cash",
+        "x-access": "Screen permission: customers / suppliers / paisa / cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "MoneyController_payments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "money"
+        ],
+        "description": "**Kaun:** Screen permission: paisa / cash",
+        "x-access": "Screen permission: paisa / cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/money/cash": {
+      "get": {
+        "operationId": "MoneyController_cash",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "money"
+        ],
+        "description": "**Kaun:** Screen permission: cash",
+        "x-access": "Screen permission: cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/money/cash/close": {
+      "post": {
+        "operationId": "MoneyController_close",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "money"
+        ],
+        "description": "**Kaun:** Screen permission: cash",
+        "x-access": "Screen permission: cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/emi": {
+      "get": {
+        "operationId": "EmiController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "emi"
+        ],
+        "description": "**Kaun:** Screen permission: emi",
+        "x-access": "Screen permission: emi",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/emi/installments/{id}/pay": {
+      "post": {
+        "operationId": "EmiController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "emi"
+        ],
+        "description": "**Kaun:** Screen permission: emi",
+        "x-access": "Screen permission: emi",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory": {
+      "get": {
+        "operationId": "InventoryController_overview",
+        "parameters": [
+          {
+            "name": "warehouseId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: stock / products / pos",
+        "x-access": "Screen permission: stock / products / pos",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/reorder": {
+      "get": {
+        "operationId": "InventoryController_reorder",
+        "parameters": [
+          {
+            "name": "leadDays",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "What to order: suggested = daily sale (last 30 days) x lead days + safety stock - current stock.\nGrouped by the supplier the item was last bought from.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: purchase / stock",
+        "x-access": "Screen permission: purchase / stock",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/moves": {
+      "get": {
+        "operationId": "InventoryController_moves",
+        "parameters": [
+          {
+            "name": "productId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: stock / log",
+        "x-access": "Screen permission: stock / log",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/in": {
+      "post": {
+        "operationId": "InventoryController_stockIn",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Opening stock or direct stock-in without a purchase order.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: stock",
+        "x-access": "Screen permission: stock",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/count": {
+      "post": {
+        "operationId": "InventoryController_count",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Physical count: set the real quantity and record the difference.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: count",
+        "x-access": "Screen permission: count",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/damage": {
+      "post": {
+        "operationId": "InventoryController_damage",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: damage / expiry",
+        "x-access": "Screen permission: damage / expiry",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/expiry": {
+      "get": {
+        "operationId": "InventoryController_expiry",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: expiry",
+        "x-access": "Screen permission: expiry",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/production": {
+      "post": {
+        "operationId": "InventoryController_produce",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Turn raw material into finished goods (mill, bakery, kitchen).",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: production",
+        "x-access": "Screen permission: production",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/transfers": {
+      "get": {
+        "operationId": "InventoryController_transfers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: transfer",
+        "x-access": "Screen permission: transfer",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "InventoryController_send",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: transfer",
+        "x-access": "Screen permission: transfer",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/transfers/{id}/receive": {
+      "post": {
+        "operationId": "InventoryController_arrive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Counted on arrival; whatever did not arrive is written down as shortage for the owner.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: transfer",
+        "x-access": "Screen permission: transfer",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/purchases": {
+      "get": {
+        "operationId": "InventoryController_purchases",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: purchase / grn",
+        "x-access": "Screen permission: purchase / grn",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "InventoryController_order",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: purchase",
+        "x-access": "Screen permission: purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/purchases/{id}/send": {
+      "post": {
+        "operationId": "InventoryController_sendPo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Draft to supplier: only the owner or a manager sends an order out.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: purchase",
+        "x-access": "Screen permission: purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/purchases/{id}/close": {
+      "post": {
+        "operationId": "InventoryController_closePo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A part-received order that will not be completed.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: purchase",
+        "x-access": "Screen permission: purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/purchases/{id}/receive": {
+      "post": {
+        "operationId": "InventoryController_receive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The one-step receive (older screens): a GRN that closes the order.",
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: grn / purchase",
+        "x-access": "Screen permission: grn / purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/purchases/{id}/cancel": {
+      "post": {
+        "operationId": "InventoryController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "inventory"
+        ],
+        "description": "**Kaun:** Screen permission: purchase",
+        "x-access": "Screen permission: purchase",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "operationId": "JobsController_list",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "jobs"
+        ],
+        "description": "**Kaun:** Screen permission: jobs",
+        "x-access": "Screen permission: jobs",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "JobsController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "jobs"
+        ],
+        "description": "**Kaun:** Screen permission: jobs",
+        "x-access": "Screen permission: jobs",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/technicians": {
+      "get": {
+        "operationId": "JobsController_technicians",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "jobs"
+        ],
+        "description": "**Kaun:** Screen permission: jobs / appoint",
+        "x-access": "Screen permission: jobs / appoint",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/status": {
+      "post": {
+        "operationId": "JobsController_status",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "jobs"
+        ],
+        "description": "**Kaun:** Screen permission: jobs",
+        "x-access": "Screen permission: jobs",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/parts": {
+      "post": {
+        "operationId": "JobsController_addPart",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "jobs"
+        ],
+        "description": "**Kaun:** Screen permission: jobs",
+        "x-access": "Screen permission: jobs",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/deliver": {
+      "post": {
+        "operationId": "JobsController_deliver",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Hand the item back: makes the service bill (parts + labour) and takes payment.",
+        "tags": [
+          "jobs"
+        ],
+        "description": "**Kaun:** Screen permission: jobs",
+        "x-access": "Screen permission: jobs",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery": {
+      "get": {
+        "operationId": "DeliveryController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Drivers only see their own trips, and never the customer's OTP.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: delivery / tracking / pack",
+        "x-access": "Screen permission: delivery / tracking / pack",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "DeliveryController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: delivery",
+        "x-access": "Screen permission: delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/drivers": {
+      "get": {
+        "operationId": "DeliveryController_drivers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: delivery",
+        "x-access": "Screen permission: delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/{id}/status": {
+      "post": {
+        "operationId": "DeliveryController_status",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: delivery / tracking / pack",
+        "x-access": "Screen permission: delivery / tracking / pack",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/{id}/outcome": {
+      "post": {
+        "operationId": "DeliveryController_outcome",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Not everything went as planned: customer took part of the order, refused it, or was not home.\nWhatever comes back waits for the godown to count it; the bill is reduced at once.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: delivery / tracking",
+        "x-access": "Screen permission: delivery / tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/{id}/accept": {
+      "post": {
+        "operationId": "DeliveryController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The delivery boy takes the order.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/{id}/decline": {
+      "post": {
+        "operationId": "DeliveryController_decline",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The delivery boy cannot take it: it goes back to the shop to give to someone else.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/{id}/auto-assign": {
+      "post": {
+        "operationId": "DeliveryController_autoAssign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Give the order to the nearest free delivery boy (then driver) under the limits.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: delivery",
+        "x-access": "Screen permission: delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/route": {
+      "get": {
+        "operationId": "DeliveryController_route",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The carrier's open orders in a sensible order: nearest first from where they are.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/ping": {
+      "post": {
+        "operationId": "DeliveryController_ping",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The driver's phone reports its position; nearby trips are marked automatically.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/sos": {
+      "post": {
+        "operationId": "DeliveryController_sos",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/vehicle-expense": {
+      "post": {
+        "operationId": "DeliveryController_vehicleExpense",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Fuel, repair and other vehicle spending, logged by the driver.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking / vehicles",
+        "x-access": "Screen permission: tracking / vehicles",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "get": {
+        "operationId": "DeliveryController_vehicleExpenses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: tracking / vehicles",
+        "x-access": "Screen permission: tracking / vehicles",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/{id}/deposit": {
+      "post": {
+        "operationId": "DeliveryController_deposit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "The delivery boy hands one order's COD in at the counter; a shortfall stays on their khata.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: cash",
+        "x-access": "Screen permission: cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/cash": {
+      "get": {
+        "operationId": "DeliveryController_cashInHand",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "What each delivery person holds: undeposited COD and their khata balance.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: cash / delivery",
+        "x-access": "Screen permission: cash / delivery",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/settle": {
+      "post": {
+        "operationId": "DeliveryController_settle",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "End of day: all of one person's COD in one go, counted at the counter.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: cash",
+        "x-access": "Screen permission: cash",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/delivery/khata/{userId}": {
+      "get": {
+        "operationId": "DeliveryController_khata",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "A delivery person's khata: COD taken, deposited, shortfalls.",
+        "tags": [
+          "delivery"
+        ],
+        "description": "**Kaun:** Screen permission: cash / delivery / tracking",
+        "x-access": "Screen permission: cash / delivery / tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/dashboard": {
+      "get": {
+        "operationId": "ReportsController_dashboard",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "description": "**Kaun:** Screen permission: home",
+        "x-access": "Screen permission: home",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/profit": {
+      "get": {
+        "operationId": "ReportsController_profit",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "reports"
+        ],
+        "description": "**Kaun:** Screen permission: reports",
+        "x-access": "Screen permission: reports",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/gst": {
+      "get": {
+        "operationId": "ReportsController_gst",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Output tax by rate, after returns. A working summary, not a filed return.",
+        "tags": [
+          "reports"
+        ],
+        "description": "**Kaun:** Screen permission: gst",
+        "x-access": "Screen permission: gst",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal": {
+      "get": {
+        "operationId": "PortalController_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "portal"
+        ],
+        "description": "**Kaun:** Role: CUSTOMER, SUPPLIER",
+        "x-access": "Role: CUSTOMER, SUPPLIER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/order": {
+      "post": {
+        "operationId": "PortalController_order",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A customer order becomes a credit bill at list price, with delivery.",
+        "tags": [
+          "portal"
+        ],
+        "description": "**Kaun:** Role: CUSTOMER",
+        "x-access": "Role: CUSTOMER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/dispatch": {
+      "post": {
+        "operationId": "PortalController_dispatch",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "portal"
+        ],
+        "description": "**Kaun:** Role: SUPPLIER",
+        "x-access": "Role: SUPPLIER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/requests": {
+      "get": {
+        "operationId": "RequestsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "requests"
+        ],
+        "description": "**Kaun:** Screen permission: requests",
+        "x-access": "Screen permission: requests",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/requests/mine": {
+      "get": {
+        "operationId": "RequestsController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "requests"
+        ],
+        "description": "**Kaun:** Role: CUSTOMER, SUPPLIER",
+        "x-access": "Role: CUSTOMER, SUPPLIER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "RequestsController_create",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "requests"
+        ],
+        "description": "**Kaun:** Role: CUSTOMER, SUPPLIER",
+        "x-access": "Role: CUSTOMER, SUPPLIER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/requests/{id}/decide": {
+      "post": {
+        "operationId": "RequestsController_decide",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "requests"
+        ],
+        "description": "**Kaun:** Screen permission: requests",
+        "x-access": "Screen permission: requests",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/requests/pickups": {
+      "get": {
+        "operationId": "RequestsController_pickups",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "requests"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/requests/pickups/{id}": {
+      "post": {
+        "operationId": "RequestsController_picked",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "requests"
+        ],
+        "description": "**Kaun:** Screen permission: tracking",
+        "x-access": "Screen permission: tracking",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}": {
+      "get": {
+        "operationId": "ResourceController_list",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "ResourceController_add",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}/summary": {
+      "get": {
+        "operationId": "ResourceController_summary",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}/bulk-update": {
+      "post": {
+        "operationId": "ResourceController_bulkUpdate",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}/{id}": {
+      "get": {
+        "operationId": "ResourceController_one",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "ResourceController_edit",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "ResourceController_destroy",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}/import": {
+      "post": {
+        "operationId": "ResourceController_import",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}/bulk-delete": {
+      "post": {
+        "operationId": "ResourceController_bulkDelete",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/r/{resource}/restore": {
+      "post": {
+        "operationId": "ResourceController_restore",
+        "parameters": [
+          {
+            "name": "resource",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "r"
+        ],
+        "description": "",
+        "x-access": "",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "KashiShop Management API",
+    "description": "Shop, godown, agency billing SaaS. Login: POST /api/v1/auth/login (cookie) ya Authorization: Bearer <token>. Har route ke neeche likha hai kaun use kar sakta hai.",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ksm_token"
+      }
+    },
+    "schemas": {}
+  }
+}

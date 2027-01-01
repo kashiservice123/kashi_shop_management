@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { seedPlatform } from './bootstrap-seed';
 import { Db } from './common/db';
 import { configure } from './setup';
+import { mountDocs } from './docs';
 
 async function bootstrap() {
   // raw body kept for checking payment gateway webhook signatures
@@ -12,6 +13,7 @@ async function bootstrap() {
     rawBody: true,
   });
   configure(app);
+  mountDocs(app);
   await seedPlatform(app.get(Db));
   await app.listen(process.env.PORT ?? 4600);
 }

@@ -16,13 +16,15 @@
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy",
     "db:migrate": "prisma migrate dev",
-    "seed:demo": "nest build && node dist/seed-demo.js"
+    "seed:demo": "nest build && node dist/seed-demo.js",
+    "docs:api": "nest build && node dist/api-docs.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
     "@nestjs/core": "^11.0.1",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/schedule": "^6.0.0",
+    "@nestjs/swagger": "^11.4.8",
     "@nestjs/throttler": "^6.4.0",
     "@prisma/client": "^6.19.0",
     "@supabase/server": "^1.10.0",
