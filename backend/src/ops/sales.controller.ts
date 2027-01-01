@@ -9,7 +9,8 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { audit } from '../common/audit';
+import { audit, notify } from '../common/audit';
+import { DECIDERS } from './approval.util';
 import { type Ctx, Me, Perm } from '../common/auth';
 import { CommsService } from '../comms/comms.service';
 import { Db } from '../common/db';
@@ -182,18 +183,58 @@ export class SalesController {
     }
   }
 
+  /** Owner / manager cancel at once; anyone else's cancel waits for their approval. */
   @Post(':id/cancel')
-  @Perm('bills')
-  cancel(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: any) {
-    if (!['OWNER', 'MANAGER'].includes(ctx.role))
-      throw new BadRequestException(
-        'Bill sirf malik ya manager cancel kar sakte hain',
-      );
-    return this.sales.cancel(
-      ctx,
-      parse(zs.id, id),
-      parse(zs.opt, body?.reason) ?? undefined,
+  @Perm('bills', 'pos')
+  async cancel(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: any) {
+    const reason = parse(
+      z.string().trim().min(3, 'cancel ki wajah likhein').max(300),
+      body?.reason ?? '',
     );
+    const sale = await owned(this.db, 'sale', ctx.tenantId, parse(zs.id, id));
+    if (sale.status === 'CANCELLED')
+      throw new BadRequestException('Bill pehle hi cancel hai');
+    if (DECIDERS.includes(ctx.role))
+      return this.sales.cancel(ctx, sale.id, reason);
+    const pending = await this.db.approval.findFirst({
+      where: {
+        tenantId: ctx.tenantId,
+        type: 'CANCEL',
+        refId: sale.id,
+        status: 'PENDING',
+      },
+    });
+    if (pending) return { pending: true, approvalId: pending.id };
+    const a = await this.db.approval.create({
+      data: {
+        tenantId: ctx.tenantId,
+        type: 'CANCEL',
+        refId: sale.id,
+        amount: sale.total,
+        reason,
+        summary: `${ctx.name}: bill ${sale.number} cancel (${reason})`,
+        requestedById: ctx.userId,
+        requestedBy: ctx.name,
+      },
+    });
+    for (const role of DECIDERS)
+      await notify(this.db, ctx.tenantId, 'Bill cancel ki arzi', a.summary, {
+        role,
+      });
+    return { pending: true, approvalId: a.id };
+  }
+
+  /** Printing again marks the copy DUPLICATE. */
+  @Post(':id/print')
+  @Perm('bills', 'pos')
+  async print(@Me() ctx: Ctx, @Param('id') id: string) {
+    const sale = await owned(this.db, 'sale', ctx.tenantId, parse(zs.id, id));
+    const row = await this.db.sale.update({
+      where: { id: sale.id },
+      data: { printCount: { increment: 1 } },
+      select: { printCount: true },
+    });
+    return { copy: row.printCount > 1 ? 'DUPLICATE' : 'ORIGINAL', ...row };
   }
 
   @Post(':id/kitchen')
@@ -237,7 +278,31 @@ export class MoneyController {
       where: { tenantId: ctx.tenantId, type: kind, deletedAt: null },
       orderBy: { name: 'asc' },
     });
-    return parties.map((p) => ({ ...p, balance: map.get(p.id) ?? 0 }));
+    // how old the oldest unpaid bill is, so 30+ day udhaar shows in red
+    const oldest =
+      kind === 'CUSTOMER'
+        ? await this.db.sale.groupBy({
+            by: ['partyId'],
+            where: {
+              tenantId: ctx.tenantId,
+              status: { in: ['OPEN', 'PARTIAL'] },
+            },
+            _min: { createdAt: true },
+          })
+        : [];
+    return parties.map((p) => {
+      const since = oldest.find((o) => o.partyId === p.id)?._min.createdAt;
+      const balance = map.get(p.id) ?? 0;
+      return {
+        ...p,
+        balance,
+        dueDays:
+          since && balance > 0
+            ? Math.floor((Date.now() - since.getTime()) / 86_400_000)
+            : 0,
+        overLimit: Number(p.creditLimit) > 0 && balance > Number(p.creditLimit),
+      };
+    });
   }
 
   @Get('khata/:partyId')

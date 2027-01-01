@@ -215,12 +215,14 @@ describe('KSM API', () => {
         lines: [{ productId: p.id, qty: 1 }],
       }),
     );
-    await ok(a.post(`/sales/${sale.id}/cancel`));
+    await ok(a.post(`/sales/${sale.id}/cancel`, { reason: 'galat bill' }));
     // the 200 paid into the khata stays with the customer and settles the newer bill
     expect(await due()).toBe(-95);
     expect((await ok(a.get(`/sales/${next.id}`))).status).toBe('PAID');
     expect(await stock()).toBe(9);
-    await a.post(`/sales/${sale.id}/cancel`).expect(400);
+    await a
+      .post(`/sales/${sale.id}/cancel`, { reason: 'galat bill' })
+      .expect(400);
   });
 
   it('cannot sell the last piece twice at the same moment', async () => {

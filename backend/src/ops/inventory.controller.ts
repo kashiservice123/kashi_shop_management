@@ -99,10 +99,90 @@ export class InventoryController {
         color: p.color,
         quantity,
         low: Number(p.reorderAt) > 0 && quantity <= Number(p.reorderAt),
-        value: r2(quantity * Number(p.costPrice)),
+        costValue: r2(quantity * Number(p.costPrice)),
         serials: p.serials.map((s) => s.serial),
       };
     });
+  }
+
+  /**
+   * What to order: suggested = daily sale (last 30 days) x lead days + safety stock - current stock.
+   * Grouped by the supplier the item was last bought from.
+   */
+  @Get('reorder')
+  @Perm('purchase', 'stock')
+  async reorder(@Me() ctx: Ctx, @Query('leadDays') lead?: string) {
+    const leadDays = parse(
+      z.coerce.number().int().min(1).max(120).default(7),
+      lead,
+    );
+    const since = addDays(new Date(), -30);
+    const [products, sold, pos] = await Promise.all([
+      this.db.product.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          deletedAt: null,
+          tracking: { not: 'SERVICE' },
+        },
+        include: { stocks: true },
+      }),
+      this.db.saleLine.groupBy({
+        by: ['productId'],
+        where: {
+          tenantId: ctx.tenantId,
+          createdAt: { gte: since },
+          sale: { status: { not: 'CANCELLED' } },
+        },
+        _sum: { quantity: true, freeQty: true, returnedQty: true },
+      }),
+      this.db.purchase.findMany({
+        where: { tenantId: ctx.tenantId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+        select: { supplierId: true, lines: true },
+      }),
+    ]);
+    const suppliers = new Map(
+      (
+        await this.db.party.findMany({
+          where: { tenantId: ctx.tenantId, type: 'SUPPLIER' },
+          select: { id: true, name: true },
+        })
+      ).map((s) => [s.id, s.name]),
+    );
+    const out: any[] = [];
+    for (const p of products) {
+      const s = sold.find((x) => x.productId === p.id)?._sum;
+      const qty30 = s
+        ? Number(s.quantity) + Number(s.freeQty) - Number(s.returnedQty)
+        : 0;
+      const daily = qty30 / 30;
+      const have = p.stocks.reduce((t, x) => t + Number(x.quantity), 0);
+      const safety = Number(p.reorderAt);
+      const suggested = Math.ceil(daily * leadDays + safety - have);
+      if (suggested <= 0 || (!daily && !safety)) continue;
+      const last = pos.find((po) =>
+        (po.lines as any[]).some((l) => l.productId === p.id),
+      );
+      const lastLine = (last?.lines as any[] | undefined)?.find(
+        (l) => l.productId === p.id,
+      );
+      out.push({
+        productId: p.id,
+        name: p.name,
+        unit: p.unit,
+        have: r3(have),
+        daily: r2(daily),
+        safety,
+        suggested,
+        cost: Number(lastLine?.cost ?? p.costPrice),
+        supplierId: last?.supplierId ?? null,
+        supplier: last?.supplierId ? suppliers.get(last.supplierId) : null,
+      });
+    }
+    return out.sort((a, b) =>
+      String(a.supplier ?? '~').localeCompare(String(b.supplier ?? '~')),
+    );
   }
 
   @Get('moves')

@@ -60,13 +60,13 @@ export function effectiveModules(
 ) {
   if (role === 'SUPERADMIN') return ALL_MODULES;
   if (role === 'SUPPORT') return [];
-  if (role === 'OWNER') return tenantModules;
+  // owners and managers always get the approvals inbox
+  if (role === 'OWNER') return [...tenantModules, 'approvals'];
   const mine = custom[role] ?? DEFAULT_ROLES[role] ?? [];
   const allowed = mine.filter((m) => tenantModules.includes(m));
   // every staff member can check in, ask for leave and see their own salary
-  return ['CUSTOMER', 'SUPPLIER', 'AGENT'].includes(role)
-    ? allowed
-    : [...allowed, 'mywork'];
+  if (['CUSTOMER', 'SUPPLIER', 'AGENT'].includes(role)) return allowed;
+  return [...allowed, 'mywork', ...(role === 'MANAGER' ? ['approvals'] : [])];
 }
 
 @Injectable()

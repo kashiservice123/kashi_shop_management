@@ -166,6 +166,9 @@ export const RESOURCES: Record<string, Resource> = {
         .optional(),
       makingPercent: num.max(100).nullish(),
       notes: opt,
+      // nobody but the owner sells below this
+      minPrice: money.optional(),
+      weightKg: num.max(100000).nullish(),
     }),
   },
   customers: {
@@ -363,6 +366,8 @@ export const RESOURCES: Record<string, Resource> = {
       status: z.enum(['ACTIVE', 'REPAIR', 'OFF']).optional(),
       insuranceUntil: when,
       serviceAt: when,
+      pucUntil: when,
+      capacityKg: num.max(100000).nullish(),
     }),
   },
   masters: {

@@ -25,7 +25,7 @@ export function StockList({ mode , canOrder }: { mode: "stock" | "count" | "dama
   };
   const rows = data ?? [];
   return (
-    <Card title={mode === "count" ? "Ginti (stock check)" : mode === "damage" ? "Kharab saman" : "Stock"} actions={mode === "stock" && canOrder && <Reorder low={rows.filter((p) => p.low)} />}>
+    <Card title={mode === "count" ? "Ginti (stock check)" : mode === "damage" ? "Kharab saman" : "Stock"} actions={mode === "stock" && canOrder && <Reorder />}>
       <div className="toolbar">
         <select value={wh} onChange={(e) => setWh(e.target.value)} aria-label="Godown">
           <option value="">Sab godown</option>
@@ -40,14 +40,14 @@ export function StockList({ mode , canOrder }: { mode: "stock" | "count" | "dama
           totals={[
             { label: "Kam stock", tone: "warn", match: (p) => p.low },
             { label: "Khatam", tone: "warn", match: (p) => p.quantity <= 0 && p.tracking !== "SERVICE" },
-            { label: "Stock ki keemat", money: true, sum: (p) => p.value },
+            ...(rows[0]?.costValue !== undefined ? [{ label: "Stock ki keemat", money: true, sum: (p: any) => p.costValue }] : []),
           ]}
           columns={[
             { key: "name", label: "Item", render: (p: any) => <>{p.name}<small>{[p.size, p.color, p.condition !== "NEW" && p.condition].filter(Boolean).join(" · ")}</small></> },
             { key: "sku", label: "SKU" },
             { key: "rack", label: "Rack" },
             { key: "quantity", label: "Stock", num: true, render: (p: any) => <span className={p.low ? "err" : ""}>{p.quantity} {p.unit}</span> },
-            { key: "value", label: "Keemat", num: true, render: (p: any) => inr(p.value) },
+            ...(rows[0]?.costValue !== undefined ? [{ key: "costValue", label: "Keemat", num: true, render: (p: any) => inr(p.costValue) }] : []),
           ]}
         />
       )}
@@ -274,11 +274,33 @@ export function Production() {
   );
 }
 
-/** One click turns everything that is running low into a purchase order. */
-function Reorder({ low }: { low: any[] }) {
-  if (!low.length) return null;
-  const lines = low.map((p) => ({ productId: p.id, qty: Math.max(1, Math.ceil(Number(p.reorderAt) * 2 - p.quantity)), cost: Number(p.costPrice) }));
+/** Suggested order from the last 30 days of sales, one purchase order per supplier. */
+function Reorder() {
+  const [open, setOpen] = useState(false);
+  const [lead, setLead] = useState("7");
+  const { data, reload } = useData<any[]>(open ? `/inventory/reorder?leadDays=${Number(lead) || 7}` : null);
+  const run = useRun();
+  const groups = new Map<string, any[]>();
+  for (const r of data ?? []) groups.set(r.supplierId ?? "", [...(groups.get(r.supplierId ?? "") ?? []), r]);
+  const order = async (supplierId: string, rows: any[]) => {
+    (await run(() => api("/inventory/purchases", { supplierId, lines: rows.map((r) => ({ productId: r.productId, qty: r.suggested, cost: r.cost })) }), "Order ban gaya, Purchase mein dekhein")) && reload();
+  };
   return (
-    <Action button={`Kam stock ka order (${low.length})`} title="Purchase order banayein" done="Order ban gaya, Purchase screen mein dekhein" fields={[{ name: "supplierId", label: "Supplier", type: "select", from: "/r/suppliers?limit=1000", required: true }]} submit={(v) => api("/inventory/purchases", { ...v, lines })} />
+    <>
+      <Btn onClick={() => setOpen(true)}>Kya mangayein?</Btn>
+      {open && (
+        <Modal title="Reorder list (30 din ki bikri se)" onClose={() => setOpen(false)} wide>
+          <label className="field half"><span>Supplier kitne din mein deta hai</span><input type="number" min={1} value={lead} onChange={(e) => setLead(e.target.value)} /></label>
+          <p className="hint">Sujhaav = roz ki bikri × din + kam stock alert − abhi ka stock</p>
+          {!data ? <Loading /> : !data.length ? <Empty>Abhi kuch mangane ki zaroorat nahi</Empty> : [...groups].map(([sid, rows]) => (
+            <fieldset key={sid} className="lines">
+              <legend>{rows[0].supplier ?? "Supplier pata nahi"}</legend>
+              <ul className="list">{rows.map((r) => <li key={r.productId}>{r.name}: abhi {r.have} {r.unit}, roz {r.daily} → <b>{r.suggested} {r.unit}</b></li>)}</ul>
+              {sid ? <Btn kind="soft" onClick={() => order(sid, rows)}>Is supplier ka order banao</Btn> : <small>Pehli baar Purchase screen se order banayein</small>}
+            </fieldset>
+          ))}
+        </Modal>
+      )}
+    </>
   );
 }

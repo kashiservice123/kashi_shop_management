@@ -10,6 +10,7 @@ import { ResetController } from './auth/reset.controller';
 import { CommsController } from './comms/comms.controller';
 import { CommsModule } from './comms/comms.service';
 import { AgentsController } from './ops/agents.controller';
+import { ApprovalsController } from './ops/approvals.controller';
 import { TeamController } from './ops/team.controller';
 import { AuthGuard } from './common/auth';
 import { DbModule } from './common/db';
@@ -45,6 +46,7 @@ import { ResourcesModule } from './resources/resources';
     CommsController,
     TeamController,
     AgentsController,
+    ApprovalsController,
     PublicController,
     AdminController,
     AccountController,

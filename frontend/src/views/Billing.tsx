@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DataView } from "@/components/DataView";
 import { Action, Btn, Card, Empty, Loading, Modal, SearchBox, Stat, Table, Tag, useData, useRun, useToast } from "@/components/ui";
 import { api, date, dateTime, downloadCsv, inr, waLink } from "@/lib/api";
+import { withApproval } from "@/lib/approval";
 
 type Line = { key: string; productId?: string; name: string; qty: number; price: number; taxRate: number; serial?: string; serials?: string[]; unit?: string };
 
@@ -13,6 +14,7 @@ const LEGAL: Record<string, string> = { drugLicence: "Drug licence", fssai: "FSS
 export function Bill({ id, onClose, onChange }: { id: string; onClose: () => void; onChange?: () => void }) {
   const { data: s, error, reload } = useData<any>(`/sales/${id}`);
   const run = useRun();
+  const toast = useToast();
   if (!s) return <Modal title="Bill" onClose={onClose}><Loading error={error} /></Modal>;
   const due = Number(s.total) - Number(s.returned) - Number(s.paid);
   const text = `${s.shop.name}\nBill ${s.number} ₹${s.total}${due > 0 ? `\nBaki ₹${due}` : ""}\nDhanyavaad!`;
@@ -24,7 +26,8 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
         <h3>{s.shop.name}</h3>
         {Object.keys(s.shop.legal ?? {}).length > 0 && <p>{Object.entries(s.shop.legal).map(([k, v]) => `${LEGAL[k] ?? k}: ${v}`).join(" · ")}</p>}
         <p>{[s.shop.address, s.shop.phone, s.shop.gstin && `GSTIN ${s.shop.gstin}`].filter(Boolean).join(" · ")}</p>
-        <p>{dateTime(s.createdAt)} · {s.party?.name ?? "Walk-in"} <Tag>{s.status}</Tag></p>
+        <p>{dateTime(s.createdAt)} · {s.party?.name ?? "Walk-in"} <Tag>{s.status}</Tag>{s.printCount > 0 && <b> · DUPLICATE</b>}</p>
+        {s.cancelReason && <p className="err">Cancel: {s.cancelReason}</p>}
         {(s.servedByName || s.agentName) && <p>{[s.servedByName && `Sewa: ${s.servedByName}`, s.agentName && `Agent: ${s.agentName}`].filter(Boolean).join(" · ")}</p>}
         <table>
           <tbody>
@@ -53,7 +56,7 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
         {due > 0 && s.status !== "CANCELLED" && <p className="line err"><span>Baki</span><b>{inr(due)}</b></p>}
       </div>
       <div className="row end">
-        <Btn kind="ghost" onClick={() => window.print()}><Printer size={15} /> Print</Btn>
+        <Btn kind="ghost" onClick={async () => { await api(`/sales/${id}/print`, {}).catch(() => null); window.print(); reload(); }}><Printer size={15} /> Print</Btn>
         {s.party?.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(s.party.phone, text)}>WhatsApp</a>}
         {s.partyId && (["EMAIL", "SMS", "WHATSAPP"] as const).map((channel) => (s.party?.[channel === "EMAIL" ? "email" : "phone"] ? (
           <Btn key={channel} kind="ghost" onClick={() => run(() => api("/comms/send", { kind: "BILL", id: s.id, channel }), "Bhej diya")}>{channel === "EMAIL" ? "Email" : channel === "SMS" ? "SMS" : "Auto WhatsApp"}</Btn>
@@ -67,14 +70,26 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
               { name: "lineId", label: "Item", type: "select", required: true, options: returnable.map((l: any) => ({ value: l.id, label: l.name })) },
               { name: "qty", label: "Kitna", type: "number", required: true, def: 1 },
               { name: "refundMode", label: "Paisa kaise", type: "select", options: ["CASH", "UPI", "KHATA"], def: "CASH" },
+              { name: "reference", label: "UPI refund ka UTR (UPI ho to)" },
               { name: "damaged", label: "Saman kharab hai (stock mein na jode)", type: "check" },
               { name: "reason", label: "Wajah" },
             ]}
-            submit={async (v) => (await api(`/sales/${id}/return`, { refundMode: v.refundMode, reason: v.reason, lines: [{ lineId: v.lineId, qty: v.qty, damaged: v.damaged }] }), reload(), onChange?.())}
+            submit={async (v) => {
+              const mine = await api<any[]>("/approvals?status=APPROVED").catch(() => []);
+              const approvalId = mine.find((a) => a.type === "RETURN" && a.refId === id)?.id;
+              const res = await withApproval(() => api(`/sales/${id}/return`, { refundMode: v.refundMode, reference: v.reference, reason: v.reason, approvalId, lines: [{ lineId: v.lineId, qty: v.qty, damaged: v.damaged }] }), { refId: id });
+              if (res === "ASKED") alert("Return ki arzi bhej di. Approve hone par dobara Return dabayein.");
+              reload(), onChange?.();
+            }}
           />
         )}
         {s.status !== "CANCELLED" && (
-          <Btn kind="danger" onClick={async () => confirm("Bill cancel karein? Stock wapas jud jayega.") && (await run(() => api(`/sales/${id}/cancel`, {}), "Bill cancel")) && (reload(), onChange?.())}>
+          <Btn kind="danger" onClick={async () => {
+            const reason = prompt("Bill cancel ki wajah? (stock wapas jud jayega)");
+            if (!reason?.trim()) return;
+            let msg = "Bill cancel";
+            if (await run(async () => { const r = await api(`/sales/${id}/cancel`, { reason }); if (r?.pending) msg = "Cancel ki arzi malik / manager ko bhej di"; })) toast(msg), reload(), onChange?.();
+          }}>
             Cancel bill
           </Btn>
         )}
@@ -146,8 +161,12 @@ export function Pos({ table }: { table?: boolean }) {
 
   async function save() {
     setBusy(true);
-    await run(async () => {
-      const sale = await api("/sales", {
+    let asked = false;
+    const done = await run(async () => {
+      const lines = cart.map(({ productId, name, qty, price, taxRate, serial }) => ({ productId, name, qty, price, taxRate, serial }));
+      const cheap = cart.find((l) => l.productId && l.price < priceOf(stock?.find((p) => p.id === l.productId) ?? { sellingPrice: 0 }));
+      const sale = await withApproval((approvalIds) => api("/sales", {
+        approvalIds,
         partyId: partyId || null,
         channel: table ? "TABLE" : "COUNTER",
         tableNo: tableNo || null,
@@ -159,12 +178,14 @@ export function Pos({ table }: { table?: boolean }) {
         paid: method === "CREDIT" ? 0 : paid === "" ? undefined : Number(paid),
         emi: emiMonths ? { months: Number(emiMonths), downPayment: Number(paid) || 0 } : undefined,
         delivery: address ? { address } : undefined,
-        lines: cart.map(({ productId, name, qty, price, taxRate, serial }) => ({ productId, name, qty, price, taxRate, serial })),
-      });
+        lines,
+      }), { payload: cheap?.productId ? { productId: cheap.productId } : undefined });
+      if (sale === "ASKED") return void (asked = true);
       setCart([]), setPaid(""), setDiscount(""), setEmiMonths(""), setAddress(""), setTableNo(""), setPatient(""), setDoctor(""), setAgent("");
       setBill(sale.id);
       reload();
-    }, "Bill ban gaya");
+    });
+    if (done) toast(asked ? "Approval ki arzi bhej di. Approve hone par dobara 'Bill banao' dabayein." : "Bill ban gaya");
     setBusy(false);
   }
 

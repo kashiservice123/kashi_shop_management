@@ -46,6 +46,8 @@ export const DEFAULT_LIMITS: Record<string, RoleLimit> = {
   CASHIER: { discountPct: 5, returnMax: 1000, credit: false },
   SALESMAN: { discountPct: 5, returnMax: 0, credit: false },
   RECEPTION: { discountPct: 0, returnMax: 0, credit: false },
+  // an online order from the customer's own login is udhaar until paid, within their limit
+  CUSTOMER: { discountPct: 0, returnMax: 0, credit: true },
 };
 const NOBODY: RoleLimit = { discountPct: 0, returnMax: 0, credit: false };
 const EVERYTHING: RoleLimit = {

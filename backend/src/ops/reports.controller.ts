@@ -159,6 +159,10 @@ export class ReportsController {
       ),
       openJobs: jobs,
       openDeliveries: deliveries,
+      approvals: await this.db.approval.count({
+        where: { tenantId: t, status: 'PENDING' },
+      }),
+      setup: await this.setup(t),
       emiOverdue: { count: emi._count, amount: Number(emi._sum.amount ?? 0) },
       expiring,
       low: low.slice(0, 20),
@@ -183,6 +187,46 @@ export class ReportsController {
       )
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 8),
+    };
+  }
+
+  /** First-time setup checklist shown on the owner's dashboard. */
+  private async setup(t: string) {
+    const [shop, products, stock, customers, suppliers, staff, bills] =
+      await Promise.all([
+        this.db.tenant.findUniqueOrThrow({ where: { id: t } }),
+        this.db.product.count({ where: { tenantId: t, deletedAt: null } }),
+        this.db.stock.count({ where: { tenantId: t, quantity: { gt: 0 } } }),
+        this.db.party.count({ where: { tenantId: t, type: 'CUSTOMER' } }),
+        this.db.party.count({ where: { tenantId: t, type: 'SUPPLIER' } }),
+        this.db.user.count({
+          where: {
+            tenantId: t,
+            deletedAt: null,
+            role: { notIn: ['OWNER', 'CUSTOMER', 'SUPPLIER', 'AGENT'] },
+          },
+        }),
+        this.db.sale.count({ where: { tenantId: t } }),
+      ]);
+    const steps: [string, string, boolean][] = [
+      [
+        'settings',
+        'Dukaan ki jaankari (phone, pata)',
+        !!(shop.phone && shop.address),
+      ],
+      ['settings', 'GSTIN / UPI ID', !!(shop.gstin || shop.upiId)],
+      ['products', 'Pehla product', products > 0],
+      ['stock', 'Opening stock', stock > 0],
+      ['suppliers', 'Supplier', suppliers > 0],
+      ['customers', 'Customer', customers > 0],
+      ['staff', 'Staff jodein', staff > 0],
+      ['pos', 'Pehla bill', bills > 0],
+    ];
+    return {
+      score: Math.round(
+        (steps.filter((s) => s[2]).length / steps.length) * 100,
+      ),
+      steps: steps.map(([module, label, done]) => ({ module, label, done })),
     };
   }
 

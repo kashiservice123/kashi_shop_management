@@ -132,4 +132,342 @@ describe('KSM role flows', () => {
       ).toBe(true);
     });
   });
+
+  describe('Admin (owner)', () => {
+    const setup = async () => {
+      const { owner, id } = await h.shop('Kirana Store');
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Atta 10kg',
+          sku: 'AT10',
+          sellingPrice: 500,
+          costPrice: 400,
+          minPrice: 450,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 100 }));
+      const c = await ok(
+        owner.post('/r/customers', {
+          name: 'Ramesh',
+          phone: '9000000001',
+          creditLimit: 1000,
+        }),
+      );
+      const cashier = await h.staff(owner, 'CASHIER');
+      const manager = await h.staff(owner, 'MANAGER');
+      return { owner, id, p, c, cashier: cashier.api, manager: manager.api };
+    };
+
+    it('lets a cashier give 5% alone and more only with an approval, used once', async () => {
+      const { owner, p, cashier } = await setup();
+      await ok(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 5,
+        }),
+      );
+      const need = await fails(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 10,
+        }),
+        403,
+        /approval/,
+      );
+      expect(need.approval).toEqual({ type: 'DISCOUNT', amount: 10 });
+      const a = await ok(
+        cashier.post('/approvals', {
+          type: 'DISCOUNT',
+          amount: 10,
+          note: 'purana grahak',
+        }),
+      );
+      expect(a.status).toBe('PENDING');
+      // cannot use a pending one, nor approve it yourself
+      await fails(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 10,
+          approvalIds: [a.id],
+        }),
+        403,
+      );
+      await fails(
+        cashier.post(`/approvals/${a.id}/decide`, { approve: true }),
+        403,
+      );
+      await fails(
+        owner.post(`/approvals/${a.id}/decide`, { approve: false }),
+        400,
+        /wajah/,
+      );
+      await ok(owner.post(`/approvals/${a.id}/decide`, { approve: true }));
+      const sale = await ok(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 10,
+          approvalIds: [a.id],
+        }),
+      );
+      expect(sale.total).toBe(450);
+      await fails(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 10,
+          approvalIds: [a.id],
+        }),
+        403,
+        /approval/,
+      );
+      const notes = JSON.stringify(
+        await ok(cashier.get('/account/notifications')),
+      );
+      expect(notes).toContain('Approval mil gaya');
+    });
+
+    it('keeps udhaar within role and customer limits', async () => {
+      const { owner, p, c, cashier, manager } = await setup();
+      await fails(
+        cashier.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 1 }],
+          method: 'CREDIT',
+        }),
+        403,
+        /udhaar/,
+      );
+      const a = await ok(
+        cashier.post('/approvals', { type: 'CREDIT', amount: 500 }),
+      );
+      await ok(manager.post(`/approvals/${a.id}/decide`, { approve: true }));
+      await ok(
+        cashier.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 1 }],
+          method: 'CREDIT',
+          approvalIds: [a.id],
+        }),
+      );
+      // manager may give udhaar, the owner past the limit too
+      await ok(
+        manager.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 1 }],
+          method: 'CREDIT',
+        }),
+      );
+      await ok(
+        owner.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 2 }],
+          method: 'CREDIT',
+        }),
+      );
+      const dues = await ok<any[]>(owner.get('/money/dues'));
+      expect(dues.find((d) => d.id === c.id)).toMatchObject({
+        balance: 2000,
+        overLimit: true,
+        dueDays: 0,
+      });
+    });
+
+    it('never sells below the minimum price and needs approval to lower the price', async () => {
+      const { owner, p, cashier, manager } = await setup();
+      await fails(
+        manager.post('/sales', {
+          lines: [{ productId: p.id, qty: 1, price: 400 }],
+        }),
+        403,
+        /kam se kam/,
+      );
+      await ok(
+        owner.post('/sales', {
+          lines: [{ productId: p.id, qty: 1, price: 400 }],
+        }),
+      );
+      const need = await fails(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1, price: 480 }],
+        }),
+        403,
+      );
+      expect(need.approval.type).toBe('PRICE');
+      const a = await ok(
+        cashier.post('/approvals', {
+          type: 'PRICE',
+          amount: 480,
+          payload: { productId: p.id },
+        }),
+      );
+      await ok(owner.post(`/approvals/${a.id}/decide`, { approve: true }));
+      const sale = await ok(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1, price: 480 }],
+          approvalIds: [a.id],
+        }),
+      );
+      expect(sale.total).toBe(480);
+    });
+
+    it('turns a cashier cancel into a request that cancels when approved', async () => {
+      const { owner, p, cashier } = await setup();
+      const sale = await ok(
+        cashier.post('/sales', { lines: [{ productId: p.id, qty: 2 }] }),
+      );
+      await fails(cashier.post(`/sales/${sale.id}/cancel`, {}), 400, /wajah/);
+      const req = await ok(
+        cashier.post(`/sales/${sale.id}/cancel`, { reason: 'galat item' }),
+      );
+      expect(req.pending).toBe(true);
+      expect((await ok(owner.get(`/sales/${sale.id}`))).status).toBe('PAID');
+      const list = await ok<any[]>(owner.get('/approvals?status=PENDING'));
+      expect(list.some((x) => x.id === req.approvalId)).toBe(true);
+      await ok(
+        owner.post(`/approvals/${req.approvalId}/decide`, { approve: true }),
+      );
+      const after = await ok(owner.get(`/sales/${sale.id}`));
+      expect(after).toMatchObject({
+        status: 'CANCELLED',
+        cancelReason: expect.stringContaining('galat item'),
+      });
+      const stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(100);
+    });
+
+    it('needs approval for big or late returns and a UTR for UPI refunds', async () => {
+      const { owner, p, cashier } = await setup();
+      await ok(owner.patch('/account/rules', { returnWindowDays: 7 }));
+      const sale = await ok(
+        cashier.post('/sales', { lines: [{ productId: p.id, qty: 3 }] }),
+      );
+      const line = sale.lines[0].id;
+      await ok(
+        cashier.post(`/sales/${sale.id}/return`, {
+          lines: [{ lineId: line, qty: 1 }],
+        }),
+      );
+      await fails(
+        cashier.post(`/sales/${sale.id}/return`, {
+          lines: [{ lineId: line, qty: 1 }],
+          refundMode: 'UPI',
+        }),
+        400,
+        /UTR/,
+      );
+      await h.db.sale.update({
+        where: { id: sale.id },
+        data: { createdAt: addDays(new Date(), -9) },
+      });
+      const need = await fails(
+        cashier.post(`/sales/${sale.id}/return`, {
+          lines: [{ lineId: line, qty: 1 }],
+        }),
+        403,
+        /7 din/,
+      );
+      expect(need.approval.type).toBe('RETURN');
+      const a = await ok(
+        cashier.post('/approvals', {
+          type: 'RETURN',
+          amount: 500,
+          refId: sale.id,
+        }),
+      );
+      await ok(owner.post(`/approvals/${a.id}/decide`, { approve: true }));
+      await ok(
+        cashier.post(`/sales/${sale.id}/return`, {
+          lines: [{ lineId: line, qty: 1 }],
+          approvalId: a.id,
+        }),
+      );
+      // last month's bill is undone by a return, not a cancel
+      await h.db.sale.update({
+        where: { id: sale.id },
+        data: { createdAt: addDays(new Date(), -40) },
+      });
+      await fails(
+        owner.post(`/sales/${sale.id}/cancel`, { reason: 'purana' }),
+        400,
+        /credit note/,
+      );
+    });
+
+    it('suggests what to reorder from the last 30 days of sales', async () => {
+      const { owner, p } = await setup();
+      const sup = await ok(
+        owner.post('/r/suppliers', { name: 'Aashirvaad Agency' }),
+      );
+      await ok(
+        owner.post('/inventory/purchases', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, qty: 1, cost: 390 }],
+        }),
+      );
+      await ok(owner.patch(`/r/products/${p.id}`, { reorderAt: 20 }));
+      await ok(owner.post('/sales', { lines: [{ productId: p.id, qty: 90 }] }));
+      const list = await ok<any[]>(owner.get('/inventory/reorder?leadDays=10'));
+      const row = list.find((r) => r.productId === p.id);
+      // 90 sold in 30 days = 3/day; 3 x 10 + 20 safety - 10 in stock = 40
+      expect(row).toMatchObject({
+        have: 10,
+        daily: 3,
+        suggested: 40,
+        supplier: 'Aashirvaad Agency',
+        cost: 390,
+      });
+    });
+
+    it('hides purchase price and profit from the counter, and shows the owner a setup checklist', async () => {
+      const { owner, p, cashier } = await setup();
+      const sale = await ok(
+        cashier.post('/sales', { lines: [{ productId: p.id, qty: 1 }] }),
+      );
+      expect(sale.cost).toBeUndefined();
+      expect(sale.lines[0].cost).toBeUndefined();
+      const inv = await ok<any[]>(cashier.get('/inventory'));
+      expect(inv[0].costPrice).toBeUndefined();
+      expect(inv[0].costValue).toBeUndefined();
+      const mine = await ok<any[]>(owner.get('/inventory'));
+      expect(mine.find((x) => x.id === p.id)).toMatchObject({
+        costPrice: 400,
+        costValue: 39600,
+      });
+      const dash = await ok(owner.get('/reports/dashboard'));
+      expect(dash.setup.score).toBeGreaterThan(0);
+      expect(
+        dash.setup.steps.find((s: any) => s.label === 'Pehla bill').done,
+      ).toBe(true);
+      expect((await ok(owner.get('/auth/me'))).modules).toContain('approvals');
+      expect((await ok(cashier.get('/auth/me'))).modules).not.toContain(
+        'approvals',
+      );
+    });
+
+    it('prints DUPLICATE on a second print and saves shop rules only for the owner', async () => {
+      const { owner, p, cashier, manager } = await setup();
+      const sale = await ok(
+        cashier.post('/sales', { lines: [{ productId: p.id, qty: 1 }] }),
+      );
+      expect((await ok(cashier.post(`/sales/${sale.id}/print`))).copy).toBe(
+        'ORIGINAL',
+      );
+      expect((await ok(cashier.post(`/sales/${sale.id}/print`))).copy).toBe(
+        'DUPLICATE',
+      );
+      await fails(manager.patch('/account/rules', { codLimit: 5 }), 403);
+      await fails(owner.patch('/account/rules', { codLimit: -5 }), 400);
+      const r = await ok(
+        owner.patch('/account/rules', {
+          limits: { CASHIER: { discountPct: 12, returnMax: 0, credit: true } },
+        }),
+      );
+      expect(r.limits.CASHIER.discountPct).toBe(12);
+      await ok(
+        cashier.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 12,
+        }),
+      );
+    });
+  });
 });

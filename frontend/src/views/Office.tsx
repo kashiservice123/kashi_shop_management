@@ -566,3 +566,37 @@ function SupportAccess({ shop, reload }: { shop: any; reload: () => void }) {
     </Card>
   );
 }
+
+/** Owner / manager inbox: big discounts, udhaar, lower prices, cancels and returns waiting for a yes. */
+export function Approvals() {
+  const { data, error, reload } = useData<any[]>("/approvals");
+  const run = useRun();
+  const decide = async (a: any, approve: boolean) => {
+    const reason = approve ? undefined : prompt("Mana karne ki wajah?");
+    if (!approve && !reason) return;
+    (await run(() => api(`/approvals/${a.id}/decide`, { approve, reason }), approve ? "Approve kiya" : "Mana kiya")) && reload();
+  };
+  return (
+    <Card title="Approval">
+      {!data ? <Loading error={error} /> : (
+        <DataView
+          name="approvals" rows={data} reload={reload} status={(a) => a.status} empty="Koi arzi nahi"
+          totals={[{ label: "Pending", tone: "warn", match: (a) => a.status === "PENDING" }]}
+          filters={[{ label: "Type", get: (a) => a.type }, { label: "Kisne", get: (a) => a.requestedBy }]}
+          columns={[
+            { key: "createdAt", label: "Kab", render: (a: any) => dateTime(a.createdAt) },
+            { key: "type", label: "Kya", render: (a: any) => <Tag>{a.type}</Tag> },
+            { key: "summary", label: "Arzi" },
+            { key: "decidedBy", label: "Faisla", render: (a: any) => (a.decidedBy ? `${a.decidedBy}${a.reason ? `: ${a.reason}` : ""}` : "-") },
+          ]}
+          actions={(a: any) => a.status === "PENDING" && (
+            <>
+              <Btn kind="soft" onClick={() => decide(a, true)}>Haan</Btn>
+              <Btn kind="ghost" onClick={() => decide(a, false)}>Nahi</Btn>
+            </>
+          )}
+        />
+      )}
+    </Card>
+  );
+}

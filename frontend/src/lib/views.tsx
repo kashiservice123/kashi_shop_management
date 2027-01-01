@@ -43,7 +43,7 @@ export function productFields(businessType: string): Field[] {
     f("name", "Item ka naam", "text", { required: true }), f("sku", "SKU / code", "text", { required: true }), f("barcode", "Barcode"), f("category", "Category"),
     f("unit", "Unit (pcs, kg, box...)", "text", { def: "pcs" }), f("tracking", "Stock kaise ginein", "select", { def: tracking, options: ["QUANTITY", "BATCH", "SERIAL", "VARIANT", "WEIGHT", "MEASURE", "SERVICE"] }),
     f("condition", "Naya / purana", "select", { def: "NEW", options: ["NEW", "USED", "REFURBISHED"] }), ...extra,
-    f("costPrice", "Kharid daam ₹", "number"), f("sellingPrice", "Bikri daam ₹", "number"), f("wholesalePrice", "Thok daam ₹", "number"), f("mrp", "MRP ₹", "number"),
+    f("costPrice", "Kharid daam ₹", "number"), f("sellingPrice", "Bikri daam ₹", "number"), f("wholesalePrice", "Thok daam ₹", "number"), f("mrp", "MRP ₹", "number"), f("minPrice", "Kam se kam daam ₹", "number"), f("weightKg", "Vajan (kg, gaadi load ke liye)", "number"),
     f("taxRate", "GST %", "number"), f("hsn", "HSN"), f("reorderAt", "Kam stock alert", "number"), f("rack", "Rack"),
     f("warrantyMonths", "Warranty (mahine)", "number"), f("guaranteeMonths", "Guarantee (mahine)", "number"),
   ];
@@ -156,8 +156,8 @@ export function resourceViews(businessType: string): Record<string, ResourceView
     },
     vehicles: {
       resource: "vehicles", title: "Gaadi", one: "Gaadi",
-      fields: [f("number", "Gaadi number", "text", { required: true }), f("name", "Naam / model"), f("status", "Status", "select", { options: ["ACTIVE", "REPAIR", "OFF"], def: "ACTIVE" }), f("insuranceUntil", "Insurance tak", "date"), f("serviceAt", "Agli service", "date")],
-      columns: [{ key: "number", label: "Number" }, { key: "name", label: "Model" }, day("insuranceUntil", "Insurance"), day("serviceAt", "Service"), tag("status", "Status")],
+      fields: [f("number", "Gaadi number", "text", { required: true }), f("name", "Naam / model"), f("status", "Status", "select", { options: ["ACTIVE", "REPAIR", "OFF"], def: "ACTIVE" }), f("insuranceUntil", "Insurance tak", "date"), f("pucUntil", "PUC tak", "date"), f("capacityKg", "Kitna vajan (kg)", "number"), f("serviceAt", "Agli service", "date")],
+      columns: [{ key: "number", label: "Number" }, { key: "name", label: "Model" }, day("insuranceUntil", "Insurance"), day("pucUntil", "PUC"), { key: "capacityKg", label: "Kg", num: true }, tag("status", "Status")],
     },
     masters: {
       resource: "masters", title: "Master list", one: "Naam",

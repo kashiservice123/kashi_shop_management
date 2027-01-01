@@ -33,7 +33,7 @@ const ICONS: Record<string, LucideIcon> = {
   reports: BarChart3, staff: UserCog, attendance: CalendarCheck, salary: PiggyBank, roles: ShieldCheck, issues: LifeBuoy, log: ScrollText, myplan: CreditCard, settings: Settings,
   sahome: LayoutDashboard, sashops: Store, sasubs: Banknote, saplans: CreditCard, salead: PhoneCall, tickets: LifeBuoy, portal: FileText, shop: ShoppingCart, claim: Undo2, requests: Undo2, pack: Package, vehicles: Truck, masters: Tags, guide: LifeBuoy,
   agents: Users, mywork: CalendarCheck, leaves: CalendarClock, performance: BarChart3, messages: Bell, myagent: Wallet,
-  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck,
+  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck, approvals: ClipboardCheck,
 };
 
 export type Me = { user: { id: string; name: string; role: string }; modules: string[]; locked?: string[]; shop: any };
@@ -79,6 +79,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "salead": return <admin.AdminLeads manage={me.user.role === "SUPERADMIN"} />;
     case "sasetup": return <admin.AdminSetup />;
     case "sausage": return <admin.AdminUsage />;
+    case "approvals": return <office.Approvals />;
     case "sasecurity": return <admin.AdminSecurity />;
     case "satypes": return <admin.AdminTypes />;
     case "saweb": return <admin.AdminSite />;

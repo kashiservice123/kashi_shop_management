@@ -26,6 +26,8 @@ import {
   warnLow,
 } from './stock.service';
 import { randomBytes } from 'node:crypto';
+import { limitFor, shopSettings } from '../common/settings';
+import { DECIDERS, NeedsApproval, useApproval } from './approval.util';
 
 const lineSchema = z.object({
   productId: zs.id.optional(),
@@ -52,6 +54,8 @@ export const saleSchema = z.object({
   agentId: zs.id.nullish(),
   rx: z.object({ patient: zs.text, doctor: zs.opt, phone: zs.opt }).optional(),
   dueDate: zs.date.nullish(),
+  /** approvals given for a big discount, a lower price or udhaar on this bill */
+  approvalIds: z.array(zs.id).max(5).default([]),
   emi: z
     .object({
       months: z.coerce.number().int().min(2).max(60),
@@ -96,7 +100,49 @@ export class SalesService {
         OR: [{ validTill: null }, { validTill: { gte: new Date() } }],
       },
     });
-    const canSetPrice = ['OWNER', 'MANAGER'].includes(ctx.role);
+    const canSetPrice = DECIDERS.includes(ctx.role);
+    const rules = await shopSettings(tx, t);
+    const limit = limitFor(rules, ctx.role);
+    // approvals are spent at most once each, whichever check needs them
+    const spare = [...input.approvalIds];
+    const approved = async (
+      type: 'DISCOUNT' | 'CREDIT' | 'PRICE',
+      enough: (a: { amount: number; payload: any }) => boolean,
+    ) => {
+      for (const id of spare) {
+        const a = await tx.approval.findFirst({
+          where: { id, tenantId: t, type, status: 'APPROVED' },
+        });
+        if (a && enough({ amount: Number(a.amount), payload: a.payload })) {
+          await useApproval(tx, ctx, id, type, () => true);
+          spare.splice(spare.indexOf(id), 1);
+          return true;
+        }
+      }
+      return false;
+    };
+    if (
+      input.discount > limit.discountPct &&
+      !(await approved('DISCOUNT', (a) => a.amount >= input.discount))
+    )
+      throw new NeedsApproval(
+        'DISCOUNT',
+        `Aap ${limit.discountPct}% tak discount de sakte hain. ${input.discount}% ke liye approval maangein.`,
+        input.discount,
+      );
+    if (rules.requireShift && !canSetPrice) {
+      const shift = await tx.shift.findFirst({
+        where: { tenantId: t, userId: ctx.userId, status: 'OPEN' },
+      });
+      if (!shift)
+        throw new BadRequestException(
+          'Pehle shift kholein (Galla > Shift kholo), phir bill banayein',
+        );
+    }
+    const openShift = await tx.shift.findFirst({
+      where: { tenantId: t, userId: ctx.userId, status: 'OPEN' },
+      select: { id: true },
+    });
     const served = input.servedById
       ? await owned(tx, 'user', t, input.servedById)
       : null;
@@ -117,6 +163,7 @@ export class SalesService {
         notes: input.notes,
         tableNo: input.tableNo,
         dueDate: input.dueDate,
+        shiftId: openShift?.id,
         kitchenStatus: input.channel === 'TABLE' ? 'NEW' : null,
       },
     });
@@ -141,9 +188,28 @@ export class SalesService {
         ? Number(wholesale ? p.wholesalePrice : p.sellingPrice)
         : l.price!;
       const price = l.price ?? list;
-      if (p && !canSetPrice && price < list)
+      if (
+        p &&
+        Number(p.minPrice) > 0 &&
+        price < Number(p.minPrice) &&
+        ctx.role !== 'OWNER'
+      )
         throw new ForbiddenException(
-          `${p.name}: daam kam karne ke liye manager chahiye`,
+          `${p.name}: kam se kam ₹${Number(p.minPrice)} mein hi bik sakta hai`,
+        );
+      if (
+        p &&
+        !canSetPrice &&
+        price < list &&
+        !(await approved(
+          'PRICE',
+          (a) => a.payload?.productId === p.id && price >= a.amount,
+        ))
+      )
+        throw new NeedsApproval(
+          'PRICE',
+          `${p.name}: daam kam karne ke liye approval chahiye`,
+          price,
         );
       const rate = l.taxRate ?? Number(p?.taxRate ?? 0);
       const scheme = schemes.find((s) => s.productId === p?.id);
@@ -255,16 +321,27 @@ export class SalesService {
     if (due > 0) {
       if (!party)
         throw new BadRequestException('Udhaar ya EMI ke liye customer chunein');
-      const limit = Number(party.creditLimit);
-      if (!input.emi && limit > 0 && !canSetPrice) {
+      const creditLimit = Number(party.creditLimit);
+      let over = false;
+      if (!input.emi && creditLimit > 0 && !canSetPrice) {
         const now =
           (await balances(tx, t, 'CUSTOMER', [party.id])).get(party.id) ?? 0;
         // the new sale row is still zero, so `now` is the balance before this bill
-        if (now + due > limit)
-          throw new ForbiddenException(
-            `Udhaar limit ₹${limit} paar ho jayegi. Manager se bill banwayein.`,
-          );
+        over = now + due > creditLimit;
       }
+      const allowed = limit.credit && !over;
+      if (!allowed && ctx.role === 'CUSTOMER')
+        throw new ForbiddenException(
+          `Aapki udhaar limit ₹${creditLimit} paar ho rahi hai. Dukaan se baat karein.`,
+        );
+      if (!allowed && !(await approved('CREDIT', (a) => a.amount >= due)))
+        throw new NeedsApproval(
+          'CREDIT',
+          over
+            ? `Udhaar limit ₹${creditLimit} paar ho jayegi. ₹${due} udhaar ke liye approval maangein.`
+            : `Aap udhaar nahi de sakte. ₹${due} udhaar ke liye approval maangein.`,
+          due,
+        );
     }
     await tx.sale.update({
       where: { id: sale.id },
@@ -397,9 +474,34 @@ export class SalesService {
   cancel(ctx: Ctx, id: string, reason?: string) {
     return this.db.$transaction(async (tx) => {
       const sale = await owned(tx, 'sale', ctx.tenantId, id);
+      const ist = (d: Date) =>
+        new Date(d.getTime() + 19_800_000).toISOString().slice(0, 10);
+      // a bill in a month whose GST may already be filed is undone with a return (credit note)
+      if (ist(sale.createdAt).slice(0, 7) !== ist(new Date()).slice(0, 7))
+        throw new BadRequestException(
+          'Pichhle mahine ka bill cancel nahi hota. Return karke credit note banayein.',
+        );
+      if (ctx.role !== 'OWNER') {
+        const closed = await tx.cashClose.findUnique({
+          where: {
+            tenantId_date: {
+              tenantId: ctx.tenantId,
+              date: ist(sale.createdAt),
+            },
+          },
+        });
+        if (closed)
+          throw new ForbiddenException(
+            'Is din ka galla band ho chuka. Ye bill sirf malik cancel kar sakta hai.',
+          );
+      }
       const claim = await tx.sale.updateMany({
         where: { id, status: { not: 'CANCELLED' } },
-        data: { status: 'CANCELLED', cancelledAt: new Date() },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelReason: reason,
+        },
       });
       if (!claim.count)
         throw new BadRequestException('Bill pehle hi cancel hai');
@@ -513,9 +615,15 @@ export class SalesService {
           .min(1),
         refundMode: z.enum(['CASH', 'UPI', 'KHATA']).default('CASH'),
         reason: zs.opt,
+        reference: zs.opt,
+        approvalId: zs.id.nullish(),
       }),
       body,
     );
+    if (input.refundMode === 'UPI' && !input.reference)
+      throw new BadRequestException(
+        'UPI refund ka reference / UTR number likhein',
+      );
     return this.db.$transaction(async (tx) => {
       const sale = await owned(tx, 'sale', ctx.tenantId, saleId);
       if (sale.status === 'CANCELLED')
@@ -549,6 +657,29 @@ export class SalesService {
           await this.restock(tx, ctx, sale, line, r.qty, 'RETURN');
         done.push({ ...r, name: line.name });
       }
+      // big returns and returns after the window need a manager's yes
+      const rules = await shopSettings(tx, ctx.tenantId);
+      const limit = limitFor(rules, ctx.role);
+      const age = (Date.now() - sale.createdAt.getTime()) / 86_400_000;
+      const late = rules.returnWindowDays > 0 && age > rules.returnWindowDays;
+      if (
+        (late || amount > limit.returnMax) &&
+        !DECIDERS.includes(ctx.role) &&
+        !(await useApproval(
+          tx,
+          ctx,
+          input.approvalId,
+          'RETURN',
+          (a) => a.refId === saleId && a.amount >= amount,
+        ))
+      )
+        throw new NeedsApproval(
+          'RETURN',
+          late
+            ? `Return ${rules.returnWindowDays} din ke andar hi. Approval maangein.`
+            : `Aap ₹${limit.returnMax} tak return le sakte hain. ₹${amount} ke liye approval maangein.`,
+          amount,
+        );
       const returned = r2(Number(sale.returned) + amount);
       let paid = Number(sale.paid);
       // never hand back cash that was not received
@@ -571,6 +702,7 @@ export class SalesService {
             direction: 'OUT',
             amount: refund,
             method: input.refundMode,
+            reference: input.reference,
             note: 'Return',
             userId: ctx.userId,
           },

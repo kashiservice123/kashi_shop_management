@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(message: string, public status: number, public data?: any) {
     super(message);
   }
 }
@@ -17,7 +17,7 @@ export async function api<T = any>(path: string, body?: unknown, method?: string
     throw new ApiError("Internet ya server se jud nahi paaya", 0);
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(data?.message ?? "Server se jawab nahi aaya", res.status);
+  if (!res.ok) throw new ApiError(data?.message ?? "Server se jawab nahi aaya", res.status, data);
   return data as T;
 }
 
