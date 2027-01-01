@@ -174,6 +174,7 @@ export class DeliveryController {
         otp: z.string().max(8).optional(),
         cash: zs.money.optional(),
         note: zs.opt,
+        weightKg: z.coerce.number().min(0).max(100000).optional(),
       }),
       body,
     );
@@ -197,6 +198,9 @@ export class DeliveryController {
           status: b.status,
           driverId: b.driverId ?? undefined,
           cashCollected: cash,
+          ...(b.status === 'PACKED'
+            ? { packedAt: new Date(), weightKg: b.weightKg }
+            : {}),
           deliveredAt: b.status === 'DELIVERED' ? new Date() : null,
           history: [
             ...(d.history as any[]),

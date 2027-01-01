@@ -18,6 +18,9 @@ import {
   takeStock,
   warnLow,
 } from './stock.service';
+import { GodamController, grnSchema } from './godam.controller';
+import { DECIDERS, NeedsApproval, useApproval } from './approval.util';
+import { notify } from '../common/audit';
 
 const item = z.object({
   productId: zs.id,
@@ -247,6 +250,7 @@ export class InventoryController {
         actual: z.coerce.number().min(0),
         batchNo: z.string().max(60).default(''),
         note: zs.opt,
+        approvalId: zs.id.nullish(),
       }),
       body,
     );
@@ -267,6 +271,23 @@ export class InventoryController {
         },
       });
       const diff = r3(b.actual - Number(row?.quantity ?? 0));
+      // godown staff record the count; changing stock by it needs a manager's yes
+      if (
+        diff !== 0 &&
+        !DECIDERS.includes(ctx.role) &&
+        !(await useApproval(
+          tx,
+          ctx,
+          b.approvalId,
+          'STOCK_ADJUST',
+          (a) => a.refId === p.id && a.amount >= Math.abs(diff),
+        ))
+      )
+        throw new NeedsApproval(
+          'STOCK_ADJUST',
+          `${p.name}: record ${Number(row?.quantity ?? 0)}, gina ${b.actual}. Farq ${diff} ke liye approval maangein.`,
+          Math.abs(diff),
+        );
       const move = {
         productId: p.id,
         warehouseId: w.id,
@@ -486,9 +507,21 @@ export class InventoryController {
     });
   }
 
+  /** Counted on arrival; whatever did not arrive is written down as shortage for the owner. */
   @Post('transfers/:id/receive')
   @Perm('transfer')
-  arrive(@Me() ctx: Ctx, @Param('id') id: string) {
+  arrive(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: unknown) {
+    const b = parse(
+      z.object({
+        lines: z
+          .array(
+            z.object({ productId: zs.id, received: z.coerce.number().min(0) }),
+          )
+          .max(200)
+          .optional(),
+      }),
+      body,
+    );
     return this.db.$transaction(async (tx) => {
       const t = await owned(tx, 'transfer', ctx.tenantId, parse(zs.id, id));
       const claim = await tx.transfer.updateMany({
@@ -497,8 +530,21 @@ export class InventoryController {
       });
       if (!claim.count)
         throw new BadRequestException('Ye maal pehle hi aa chuka');
+      const shortage: any[] = [];
       for (const l of t.lines as any[]) {
-        for (const b of l.batches) {
+        const got = b.lines?.find((x) => x.productId === l.productId);
+        let left = got ? Math.min(got.received, Number(l.qty)) : Number(l.qty);
+        if (got && l.serials?.length && left !== Number(l.qty))
+          throw new BadRequestException(
+            `${l.name}: serial wale saman ki ginti poori honi chahiye`,
+          );
+        const short = r3(Number(l.qty) - left);
+        if (short > 0)
+          shortage.push({ productId: l.productId, name: l.name, short });
+        for (const bt of l.batches) {
+          const n = Math.min(left, Number(bt.quantity));
+          if (n <= 0) continue;
+          left = r3(left - n);
           await addStock(
             tx,
             ctx,
@@ -507,10 +553,10 @@ export class InventoryController {
               warehouseId: t.toId,
               type: 'TRANSFER_IN',
               note: t.number,
-              batchNo: b.batchNo,
-              expiry: b.expiry ? new Date(b.expiry) : null,
+              batchNo: bt.batchNo,
+              expiry: bt.expiry ? new Date(bt.expiry) : null,
             },
-            b.quantity,
+            n,
           );
         }
         if (l.serials?.length)
@@ -519,7 +565,25 @@ export class InventoryController {
             data: { status: 'IN_STOCK', warehouseId: t.toId },
           });
       }
-      return { ok: true };
+      if (shortage.length) {
+        await tx.transfer.update({ where: { id: t.id }, data: { shortage } });
+        await notify(
+          tx,
+          ctx.tenantId,
+          'Transfer mein maal kam',
+          `${t.number}: ${shortage.map((x) => `${x.name} ${x.short}`).join(', ')}`,
+          { role: 'OWNER' },
+        );
+        await audit(
+          tx,
+          ctx,
+          'TRANSFER_SHORT',
+          'transfer',
+          t.id,
+          shortage.map((x) => `${x.name} ${x.short}`).join(', '),
+        );
+      }
+      return { ok: true, shortage };
     });
   }
 
@@ -555,6 +619,8 @@ export class InventoryController {
         warehouseId: zs.id.nullish(),
         expectedAt: zs.date.nullish(),
         notes: zs.opt,
+        /** a draft waits for the owner before it goes to the supplier */
+        draft: z.boolean().default(false),
         lines: z
           .array(z.object({ productId: zs.id, qty: zs.qty, cost: zs.money }))
           .min(1)
@@ -584,90 +650,64 @@ export class InventoryController {
           notes: b.notes,
           lines,
           total,
+          status: b.draft ? 'DRAFT' : 'ORDERED',
+          sentAt: b.draft ? null : new Date(),
         },
       });
     });
   }
 
+  /** Draft to supplier: only the owner or a manager sends an order out. */
+  @Post('purchases/:id/send')
+  @Perm('purchase')
+  async sendPo(@Me() ctx: Ctx, @Param('id') id: string) {
+    if (!DECIDERS.includes(ctx.role))
+      throw new BadRequestException('Order malik ya manager bhejte hain');
+    const res = await this.db.purchase.updateMany({
+      where: { id: parse(zs.id, id), tenantId: ctx.tenantId, status: 'DRAFT' },
+      data: { status: 'ORDERED', sentAt: new Date() },
+    });
+    if (!res.count)
+      throw new BadRequestException('Sirf draft order bhej sakte');
+    await audit(this.db, ctx, 'PO_SEND', 'purchase', id);
+    return { ok: true };
+  }
+
+  /** A part-received order that will not be completed. */
+  @Post('purchases/:id/close')
+  @Perm('purchase')
+  async closePo(@Me() ctx: Ctx, @Param('id') id: string) {
+    const res = await this.db.purchase.updateMany({
+      where: {
+        id: parse(zs.id, id),
+        tenantId: ctx.tenantId,
+        status: 'PART_RECEIVED',
+      },
+      data: { status: 'CLOSED' },
+    });
+    if (!res.count)
+      throw new BadRequestException('Sirf aadha aaya order band hota hai');
+    await audit(this.db, ctx, 'PO_CLOSE', 'purchase', id);
+    return { ok: true };
+  }
+
+  /** The one-step receive (older screens): a GRN that closes the order. */
   @Post('purchases/:id/receive')
   @Perm('grn', 'purchase')
-  receive(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(
-      z.object({
-        lines: z
-          .array(
-            z.object({
-              productId: zs.id,
-              received: z.coerce.number().min(0),
-              damaged: z.coerce.number().min(0).default(0),
-              batchNo: z.string().max(60).optional(),
-              expiry: zs.date.nullish(),
-              serials: z.array(z.string()).optional(),
-            }),
-          )
-          .min(1),
+  async receive(
+    @Me() ctx: Ctx,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const b = parse(grnSchema.omit({ purchaseId: true }), body);
+    const grn = await this.db.$transaction((tx) =>
+      new GodamController(this.db).receiveIn(tx, ctx, {
+        ...b,
+        purchaseId: parse(zs.id, id),
+        final: true,
       }),
-      body,
     );
-    return this.db.$transaction(async (tx) => {
-      const po = await owned(tx, 'purchase', ctx.tenantId, parse(zs.id, id));
-      const claim = await tx.purchase.updateMany({
-        where: { id, status: 'ORDERED' },
-        data: { status: 'RECEIVED', receivedAt: new Date() },
-      });
-      if (!claim.count)
-        throw new BadRequestException(
-          'Ye order pehle hi receive / cancel ho chuka',
-        );
-      const wanted = po.lines as any[];
-      let total = 0;
-      const lines: any[] = [];
-      for (const w of wanted) {
-        const got = b.lines.find((l) => l.productId === w.productId);
-        const good = got ? r3(got.received - got.damaged) : 0;
-        if (good < 0)
-          throw new BadRequestException(
-            `${w.name}: kharab maal mile maal se zyada`,
-          );
-        if (good > 0) {
-          await addStock(
-            tx,
-            ctx,
-            {
-              productId: w.productId,
-              warehouseId: po.warehouseId!,
-              type: 'GRN',
-              batchNo: got!.batchNo,
-              expiry: got!.expiry,
-              refId: po.id,
-            },
-            good,
-          );
-          await addSerials(
-            tx,
-            ctx,
-            w.productId,
-            po.warehouseId,
-            good,
-            got!.serials,
-          );
-          await tx.product.update({
-            where: { id: w.productId },
-            data: { costPrice: w.cost },
-          });
-        }
-        total = r2(total + good * w.cost);
-        lines.push({
-          ...w,
-          received: got?.received ?? 0,
-          damaged: got?.damaged ?? 0,
-        });
-      }
-      // only good pieces are payable
-      await tx.purchase.update({ where: { id }, data: { lines, total } });
-      await audit(tx, ctx, 'GRN', 'purchase', id, `${po.number} ₹${total}`);
-      return { total };
-    });
+    return { total: Number(grn.total), grn };
   }
 
   @Post('purchases/:id/cancel')
@@ -677,7 +717,7 @@ export class InventoryController {
       where: {
         id: parse(zs.id, id),
         tenantId: ctx.tenantId,
-        status: 'ORDERED',
+        status: { in: ['DRAFT', 'ORDERED'] },
       },
       data: { status: 'CANCELLED' },
     });

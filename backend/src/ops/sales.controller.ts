@@ -318,7 +318,11 @@ export class MoneyController {
         },
       }),
       this.db.purchase.findMany({
-        where: { tenantId: ctx.tenantId, supplierId: id, status: 'RECEIVED' },
+        where: {
+          tenantId: ctx.tenantId,
+          supplierId: id,
+          status: { in: ['RECEIVED', 'PART_RECEIVED', 'CLOSED'] },
+        },
       }),
       this.db.payment.findMany({
         where: { tenantId: ctx.tenantId, partyId: id },

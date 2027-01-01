@@ -645,4 +645,278 @@ describe('KSM role flows', () => {
       );
     });
   });
+
+  describe('Godam keeper', () => {
+    const setup = async (type = 'Medical Store') => {
+      const { owner, id } = await h.shop(type);
+      const sup = await ok(
+        owner.post('/r/suppliers', { name: 'Cipla Agency' }),
+      );
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Paracetamol',
+          sku: 'PCM',
+          sellingPrice: 20,
+          costPrice: 12,
+          tracking: 'BATCH',
+        }),
+      );
+      const godam = await h.staff(owner, 'GODAM');
+      return { owner, id, sup, p, godam: godam.api };
+    };
+
+    it('receives a PO in parts, with short and damaged pieces and a debit note', async () => {
+      const { owner, sup, p, godam } = await setup();
+      const po = await ok(
+        owner.post('/inventory/purchases', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, qty: 100, cost: 10 }],
+        }),
+      );
+      const g1 = await ok(
+        godam.post('/godam/grn', {
+          purchaseId: po.id,
+          supplierBillNo: 'CP-77',
+          vehicleNo: 'UP65 AB 1234',
+          lines: [
+            {
+              productId: p.id,
+              received: 60,
+              damaged: 5,
+              batchNo: 'B1',
+              expiry: '2030-01-01',
+            },
+          ],
+        }),
+      );
+      expect(g1).toMatchObject({
+        status: 'APPROVED',
+        total: 550,
+        debitNote: 50,
+      });
+      let list = await ok<any[]>(owner.get('/inventory/purchases'));
+      expect(list.find((x) => x.id === po.id)).toMatchObject({
+        status: 'PART_RECEIVED',
+        total: 550,
+      });
+      await ok(
+        godam.post('/godam/grn', {
+          purchaseId: po.id,
+          lines: [
+            {
+              productId: p.id,
+              received: 45,
+              batchNo: 'B2',
+              expiry: '2027-02-01',
+            },
+          ],
+        }),
+      );
+      list = await ok<any[]>(owner.get('/inventory/purchases'));
+      expect(list.find((x) => x.id === po.id)).toMatchObject({
+        status: 'RECEIVED',
+        total: 1000,
+      });
+      const stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(100);
+      const dues = await ok<any[]>(owner.get('/money/dues?type=SUPPLIER'));
+      expect(dues.find((d) => d.id === sup.id).balance).toBe(1000);
+      await fails(
+        godam.post('/godam/grn', {
+          purchaseId: po.id,
+          lines: [{ productId: p.id, received: 1 }],
+        }),
+        400,
+        /pehle hi/,
+      );
+    });
+
+    it('takes excess only with approval, rejects items not on the PO and warns on short expiry', async () => {
+      const { owner, sup, p, godam } = await setup();
+      const other = await ok(
+        owner.post('/r/products', {
+          name: 'Crocin',
+          sku: 'CRC',
+          sellingPrice: 30,
+        }),
+      );
+      const po = await ok(
+        owner.post('/inventory/purchases', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, qty: 10, cost: 10 }],
+        }),
+      );
+      await fails(
+        godam.post('/godam/grn', {
+          purchaseId: po.id,
+          lines: [{ productId: other.id, received: 5 }],
+        }),
+        400,
+        /order mein nahi/,
+      );
+      const need = await fails(
+        godam.post('/godam/grn', {
+          purchaseId: po.id,
+          lines: [{ productId: p.id, received: 12, batchNo: 'X' }],
+        }),
+        403,
+      );
+      expect(need.approval).toEqual({ type: 'GRN_EXCESS', amount: 2 });
+      const a = await ok(
+        godam.post('/approvals', {
+          type: 'GRN_EXCESS',
+          amount: 2,
+          refId: po.id,
+        }),
+      );
+      await ok(owner.post(`/approvals/${a.id}/decide`, { approve: true }));
+      const soon = new Date(Date.now() + 30 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const g = await ok(
+        godam.post('/godam/grn', {
+          purchaseId: po.id,
+          approvalId: a.id,
+          lines: [
+            { productId: p.id, received: 12, batchNo: 'X', expiry: soon },
+          ],
+        }),
+      );
+      expect(g.warnings[0]).toContain('expiry');
+      expect(g.total).toBe(120);
+    });
+
+    it('holds stock until the owner approves when auto-approve is off, and takes goods without a PO', async () => {
+      const { owner, sup, p, godam } = await setup();
+      await ok(owner.patch('/account/rules', { grnAutoApprove: false }));
+      const g = await ok(
+        godam.post('/godam/grn', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, received: 20, cost: 11, batchNo: 'N1' }],
+        }),
+      );
+      expect(g.status).toBe('SUBMITTED');
+      let stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(0);
+      await fails(godam.post(`/godam/grn/${g.id}/approve`), 403);
+      await ok(owner.post(`/godam/grn/${g.id}/approve`));
+      stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(20);
+      const dues = await ok<any[]>(owner.get('/money/dues?type=SUPPLIER'));
+      expect(dues.find((d) => d.id === sup.id).balance).toBe(220);
+      await ok(owner.patch('/account/rules', { grnWithoutPo: false }));
+      await fails(
+        godam.post('/godam/grn', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, received: 1 }],
+        }),
+        400,
+        /Bina purchase/,
+      );
+    });
+
+    it('needs approval to change stock after a count, and records transfer shortage', async () => {
+      const { owner, p, godam } = await setup();
+      await ok(
+        owner.post('/inventory/in', {
+          productId: p.id,
+          qty: 50,
+          batchNo: 'B1',
+        }),
+      );
+      const need = await fails(
+        godam.post('/inventory/count', {
+          productId: p.id,
+          actual: 47,
+          batchNo: 'B1',
+        }),
+        403,
+      );
+      expect(need.approval).toEqual({ type: 'STOCK_ADJUST', amount: 3 });
+      const a = await ok(
+        godam.post('/approvals', {
+          type: 'STOCK_ADJUST',
+          amount: 3,
+          refId: p.id,
+        }),
+      );
+      await ok(owner.post(`/approvals/${a.id}/decide`, { approve: true }));
+      expect(
+        (
+          await ok(
+            godam.post('/inventory/count', {
+              productId: p.id,
+              actual: 47,
+              batchNo: 'B1',
+              approvalId: a.id,
+            }),
+          )
+        ).diff,
+      ).toBe(-3);
+      const g2 = await ok(
+        owner.post('/r/warehouses', {
+          name: 'Shop 2',
+          type: 'General Warehouse',
+        }),
+      );
+      const from = (await ok(owner.get('/r/warehouses?limit=10'))).items.find(
+        (w: any) => w.isDefault,
+      );
+      const t = await ok(
+        godam.post('/inventory/transfers', {
+          fromId: from.id,
+          toId: g2.id,
+          lines: [{ productId: p.id, qty: 10 }],
+        }),
+      );
+      const r = await ok(
+        godam.post(`/inventory/transfers/${t.id}/receive`, {
+          lines: [{ productId: p.id, received: 8 }],
+        }),
+      );
+      expect(r.shortage).toEqual([
+        { productId: p.id, name: 'Paracetamol', short: 2 },
+      ]);
+      const there = await ok<any[]>(
+        owner.get(`/inventory?warehouseId=${g2.id}`),
+      );
+      expect(there.find((x) => x.id === p.id).quantity).toBe(8);
+    });
+
+    it('gives the packer a rack-ordered pick list', async () => {
+      const { owner, p } = await setup('Kirana Store');
+      await ok(owner.patch(`/r/products/${p.id}`, { rack: 'B-2' }));
+      const q = await ok(
+        owner.post('/r/products', {
+          name: 'Sugar',
+          sku: 'SG',
+          sellingPrice: 40,
+          rack: 'A-1',
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 10 }));
+      await ok(owner.post('/inventory/in', { productId: q.id, qty: 10 }));
+      await ok(
+        owner.post('/sales', {
+          lines: [
+            { productId: p.id, qty: 2 },
+            { productId: q.id, qty: 3 },
+          ],
+          delivery: { address: 'Sigra' },
+        }),
+      );
+      await ok(
+        owner.post('/sales', {
+          lines: [{ productId: q.id, qty: 1 }],
+          delivery: { address: 'Sigra' },
+        }),
+      );
+      const pick = await ok<any[]>(owner.get('/godam/picklist'));
+      expect(pick.map((x) => [x.name, x.qty, x.rack])).toEqual([
+        ['Sugar', 4, 'A-1'],
+        ['Paracetamol', 2, 'B-2'],
+      ]);
+      expect(pick[0].orders.length).toBe(2);
+    });
+  });
 });

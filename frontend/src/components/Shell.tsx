@@ -14,7 +14,7 @@ import { resourceViews } from "@/lib/views";
 import * as admin from "@/views/Admin";
 import * as billing from "@/views/Billing";
 import { AgentBook, MyAgent } from "@/views/Agents";
-import { Guide, Messages, Pack, Requests } from "@/views/Extra";
+import { Guide, Messages, Pack, PickList, Requests, ReturnsIn } from "@/views/Extra";
 import { Leaves, MyWork, Performance } from "@/views/Team";
 import Dashboard from "@/views/Dashboard";
 import * as office from "@/views/Office";
@@ -48,7 +48,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "returns": return <billing.Bills returns />;
     case "emi": return <billing.Emi />;
     case "kitchen": return <billing.Kitchen />;
-    case "stock": return <stock.StockList mode="stock" canOrder={me.modules.includes("purchase")} />;
+    case "stock": return <><ReturnsIn /><stock.StockList mode="stock" canOrder={me.modules.includes("purchase")} /></>;
     case "count": return <stock.StockList key="count" mode="count" />;
     case "damage": return <stock.StockList key="damage" mode="damage" />;
     case "expiry": return <stock.Expiry />;
@@ -86,7 +86,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "sasupport": return <admin.AdminSupport />;
     case "claim": return <Portal tab="claim" />;
     case "requests": return <Requests />;
-    case "pack": return <Pack />;
+    case "pack": return <><ReturnsIn /><PickList /><Pack /></>;
     case "agents": return <>{resource("agents")}<AgentBook /></>;
     case "myagent": return <MyAgent />;
     case "mywork": return <MyWork />;

@@ -48,7 +48,7 @@ const base: Record<string, string> = {
   ACCOUNTANT:
     'home bills customers suppliers paisa cash gst reports salary purchase emi issues',
   GODAM:
-    'products stock warehouses purchase transfer count damage expiry production issues',
+    'products stock warehouses purchase transfer count damage expiry production pack issues',
   SALESMAN: 'pos bills inquiry scheme customers empties issues requests guide',
   TECHNICIAN: 'jobs appoint assets issues guide',
   RECEPTION: 'inquiry appoint jobs assets customers issues requests guide',
