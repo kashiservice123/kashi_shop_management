@@ -9,6 +9,7 @@ import { Action, Btn, Card, Empty, Field, Form, Loading, SearchBox, Stat, Tabs, 
 import { limit, PLAN_COPY } from "@/lib/plans";
 import { api, date, dateTime, downloadCsv, inr, rupees, todayStr, waLink } from "@/lib/api";
 import { CollectButton } from "@/lib/views";
+import { PayLinkButton } from "@/components/PayLink";
 import { MODULE_LABELS } from "@/lib/nav";
 
 export function Dues() {
@@ -43,6 +44,7 @@ export function Dues() {
                 <CollectButton party={p} balance={p.balance} supplier={supplier} reload={reload} />
                 <Btn kind="ghost" onClick={() => setKhata(p.id)}>Hisaab</Btn>
                 {!supplier && p.balance > 0 && p.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(p.phone, `Namaste ${p.name} ji, aapka ${inr(p.balance)} baki hai. Kripya jama karein.${upi(p)}`)}>Yaad dilao</a>}
+                {!supplier && p.balance > 0 && <PayLinkButton partyId={p.id} phone={p.phone} label="Online link" />}
               </>
             )}
           />
@@ -354,6 +356,8 @@ export function Settings({ onSaved, owner }: { onSaved: () => void; owner: boole
       </Card>
       <Branding shop={shop} save={save} />
       {owner && <Messaging />}
+      {owner && <PaymentGateway />}
+      {owner && <MyDomain />}
       {owner && <ShopRules />}
       {owner && <SupportAccess shop={shop} reload={reload} />}
       <Card title="Dukaan ki location" actions={
@@ -417,7 +421,7 @@ export function MyPlan() {
             <p className="price">{rupees(amount(Number(p.price)))}<small> / {yearly === "1" ? "saal" : "mahina"}</small></p>
             <p className="limits">{limit(p.branches)} branch · {limit(p.staff)} staff · {limit(p.warehouses)} godown</p>
             <ul>{PLAN_COPY[p.name]?.points.map((x) => <li key={x}><Check size={15} />{x}</li>)}</ul>
-            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), Number(p.price) || addons.length ? "Invoice ban gaya. Payment karke UTR bharein." : "Free plan chalu ho gaya")) && (Number(p.price) || addons.length ? reload() : location.reload())}>{p.name === shop.plan && shop.subStatus !== "TRIAL" ? "Renew karein" : "Ye plan lo"}</Btn>
+            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), Number(p.price) || addons.length ? "Invoice ban gaya. Neeche Online pay dabayein ya UPI ka UTR bharein." : "Free plan chalu ho gaya")) && (Number(p.price) || addons.length ? reload() : location.reload())}>{p.name === shop.plan && shop.subStatus !== "TRIAL" ? "Renew karein" : "Ye plan lo"}</Btn>
           </Card>
         ))}
       </div>
@@ -433,7 +437,12 @@ export function MyPlan() {
             { key: "reference", label: "UTR" },
             { key: "status", label: "Status", render: (i: any) => <Tag>{i.status}</Tag> },
           ]}
-          actions={(i: any) => i.status === "PENDING" && <Action kind="soft" button="UTR bharo" title={i.number} fields={[{ name: "reference", label: "UTR / transaction no.", required: true }]} submit={(v) => api(`/account/invoices/${i.id}/reference`, v).then(reload)} />}
+          actions={(i: any) => i.status === "PENDING" && (
+            <>
+              <Btn onClick={() => run(async () => { const p = await api(`/account/invoices/${i.id}/pay`, {}); location.assign(p.url); })}>Online pay</Btn>
+              <Action kind="soft" button="UTR bharo" title={i.number} fields={[{ name: "reference", label: "UTR / transaction no.", required: true }]} submit={(v) => api(`/account/invoices/${i.id}/reference`, v).then(reload)} />
+            </>
+          )}
         />
       </Card>
     </>
@@ -508,6 +517,53 @@ function Messaging() {
         { name: "autoOtp", label: "Delivery nikalte hi OTP aur tracking link bhejein", type: "check" },
         { name: "lowStockEmail", label: "Kam stock ki list roz mujhe email karein", type: "check" },
       ]} />
+    </Card>
+  );
+}
+
+/** The shop's own payment gateway, so customers can pay bills and khata online. */
+function PaymentGateway() {
+  const { data, error, reload } = useData<any>("/comms/gateway");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  const set = (yes: boolean) => (yes ? "set hai; khali chhodein to wahi rahega" : "set nahi");
+  return (
+    <Card title="Online payment (gateway)">
+      <p className="hint">
+        &ldquo;DUMMY&rdquo; test mode hai: asli paisa nahi katta, par bill aur khata ka poora flow chalta hai. Asli payment ke liye Razorpay account ki key yahan bharein aur
+        Razorpay dashboard ke webhook mein ye address daalein:
+      </p>
+      <p className="dns">{data.webhookUrl}</p>
+      <Form initial={data} label="Gateway save" submit={(v) => run(async () => (await api("/comms/gateway", v, "PUT"), reload()), "Gateway save ho gaya")} fields={[
+        { name: "provider", label: "Gateway", type: "select", options: [{ value: "DUMMY", label: "Test (DUMMY)" }, { value: "RAZORPAY", label: "Razorpay" }], half: true },
+        { name: "mode", label: "Mode", type: "select", options: [{ value: "TEST", label: "Test" }, { value: "LIVE", label: "Live (asli paisa)" }], half: true },
+        { name: "keyId", label: "Key ID", half: true },
+        { name: "keySecret", label: `Key secret (${set(data.hasKeySecret)})`, type: "password", half: true },
+        { name: "webhookSecret", label: `Webhook secret (${set(data.hasWebhookSecret)})`, type: "password" },
+      ]} />
+    </Card>
+  );
+}
+
+/** The shop on its own web address, e.g. billing.meradukaan.in. */
+function MyDomain() {
+  const { data, error, reload } = useData<any>("/account/domain");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  return (
+    <Card title="Apna domain">
+      {data.brand && <p className="hint">Aapki dukaan <b>{data.brand.name}</b> brand ke saath hai.</p>}
+      <p className="hint">Apne domain par login aur bill page khulega, aapke naam aur logo ke saath.</p>
+      <Form initial={{ domain: data.domain ?? "" }} label="Domain save" submit={(v) => run(async () => (await api("/account/domain", { domain: v.domain || null }, "PUT"), reload()), "Domain save ho gaya")} fields={[{ name: "domain", label: "Domain (jaise billing.meradukaan.in)" }]} />
+      {data.dns && !data.verifiedAt && (
+        <>
+          <p>Apne domain ki DNS settings mein do record daalein, phir &ldquo;Verify&rdquo; dabayein:</p>
+          <p className="dns">TXT · {data.dns.name} · {data.dns.value}</p>
+          {data.cname && <p className="dns">CNAME · {data.domain} · {data.cname}</p>}
+          <Btn onClick={() => run(async () => (await api("/account/domain/verify", {}), reload()), "Domain verify ho gaya")}>Verify</Btn>
+        </>
+      )}
+      {data.verifiedAt && <p className="good">Domain verify ho gaya ({date(data.verifiedAt)}).</p>}
     </Card>
   );
 }

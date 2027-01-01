@@ -3,6 +3,7 @@
 import { Minus, Plus, Printer, ScanLine, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DataView } from "@/components/DataView";
+import { PayLinkButton } from "@/components/PayLink";
 import { Action, Btn, Card, Empty, Loading, Modal, SearchBox, Stat, Table, Tag, useData, useRun, useToast } from "@/components/ui";
 import { api, date, dateTime, downloadCsv, inr, waLink } from "@/lib/api";
 import { withApproval } from "@/lib/approval";
@@ -58,6 +59,7 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
       <div className="row end">
         <Btn kind="ghost" onClick={async () => { await api(`/sales/${id}/print`, {}).catch(() => null); window.print(); reload(); }}><Printer size={15} /> Print</Btn>
         {s.party?.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(s.party.phone, text)}>WhatsApp</a>}
+        {due > 0 && s.status !== "CANCELLED" && <PayLinkButton saleId={s.id} phone={s.party?.phone} />}
         {s.partyId && (["EMAIL", "SMS", "WHATSAPP"] as const).map((channel) => (s.party?.[channel === "EMAIL" ? "email" : "phone"] ? (
           <Btn key={channel} kind="ghost" onClick={() => run(() => api("/comms/send", { kind: "BILL", id: s.id, channel }), "Bhej diya")}>{channel === "EMAIL" ? "Email" : channel === "SMS" ? "SMS" : "Auto WhatsApp"}</Btn>
         ) : null))}

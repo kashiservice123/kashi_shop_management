@@ -2,7 +2,7 @@
 
 import {
   AlarmClock, ArrowLeftRight, Banknote, BarChart3, Bell, Boxes, Building2, CalendarCheck, CalendarClock, ChefHat, ClipboardCheck, ClipboardList, CreditCard, Factory, FileText,
-  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, ShoppingCart, Store,
+  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, Palette, History, ShoppingCart, Store,
   Truck, Undo2, UserCog, Users, Wallet, Warehouse, Wrench, X, AlertTriangle, PiggyBank, Percent, Tags, KeyRound, ChevronDown, Lock, PanelLeft, Plus, Search,
 } from "lucide-react";
 import Link from "next/link";
@@ -22,6 +22,7 @@ import Portal from "@/views/Portal";
 import * as service from "@/views/Service";
 import * as stock from "@/views/Stock";
 import { Mark } from "./Logo";
+import { applyBrand } from "@/lib/brand";
 import ThemeSwitch from "./ThemeSwitch";
 import { ResourcePage } from "./ResourcePage";
 import { Loading, useData } from "./ui";
@@ -33,7 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   reports: BarChart3, staff: UserCog, attendance: CalendarCheck, salary: PiggyBank, roles: ShieldCheck, issues: LifeBuoy, log: ScrollText, myplan: CreditCard, settings: Settings,
   sahome: LayoutDashboard, sashops: Store, sasubs: Banknote, saplans: CreditCard, salead: PhoneCall, tickets: LifeBuoy, portal: FileText, shop: ShoppingCart, claim: Undo2, requests: Undo2, pack: Package, vehicles: Truck, masters: Tags, guide: LifeBuoy,
   agents: Users, mywork: CalendarCheck, leaves: CalendarClock, performance: BarChart3, messages: Bell, myagent: Wallet,
-  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck, approvals: ClipboardCheck,
+  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck, approvals: ClipboardCheck, saplatform: Settings, sabrands: Palette, saaudit: History,
 };
 
 export type Me = { user: { id: string; name: string; role: string }; modules: string[]; locked?: string[]; shop: any };
@@ -83,6 +84,9 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "sasecurity": return <admin.AdminSecurity />;
     case "satypes": return <admin.AdminTypes />;
     case "saweb": return <admin.AdminSite />;
+    case "saplatform": return <admin.AdminPlatform />;
+    case "sabrands": return <admin.AdminBrands />;
+    case "saaudit": return <admin.AdminAudit />;
     case "sasupport": return <admin.AdminSupport />;
     case "claim": return <Portal tab="claim" />;
     case "requests": return <Requests />;
@@ -150,6 +154,11 @@ export default function Shell({ module }: { module: string }) {
   useEffect(() => {
     if (error) router.replace("/login");
   }, [error, router]);
+  // a white-label brand's look, unless the person picked their own theme here
+  useEffect(() => {
+    const b = (me?.shop as any)?.brand;
+    if (b?.active) applyBrand(b);
+  }, [me]);
   useEffect(() => {
     if (me && current && current !== module) router.replace(`/app/${current}`);
     setDrawer(false);
@@ -206,7 +215,7 @@ export default function Shell({ module }: { module: string }) {
       <aside className={drawer ? "open" : ""}>
         <div className="brand">
           {me.shop?.logo ? <img src={me.shop.logo} alt="" width={36} height={36} /> : <Mark />}
-          <div><b>{me.shop?.name ?? "KashiShop"}</b><small>{me.shop?.businessType ?? "Platform admin"}</small></div>
+          <div><b>{me.shop?.name ?? "KashiShop"}</b><small>{me.shop?.businessType ?? "Platform admin"}{(me.shop as any)?.brand?.active ? ` · ${(me.shop as any).brand.name}` : ""}</small></div>
           <button type="button" className="icon-btn close" aria-label="Menu band" onClick={() => setDrawer(false)}><X size={18} /></button>
         </div>
         {menu.length > 6 && (

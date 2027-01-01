@@ -337,3 +337,171 @@ export function AdminSecurity() {
     </>
   );
 }
+
+/** Reads a picked image file as a data URL, refusing anything too big to keep in the database. */
+function readImage(file: File | undefined, maxKb: number): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve(null);
+    if (file.size > maxKb * 1024) return reject(new Error(`Photo ${maxKb} KB se chhoti chunein`));
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error("Photo padh nahi paaye"));
+    r.readAsDataURL(file);
+  });
+}
+
+function ImagePick({ label, value, maxKb, onChange, wide }: { label: string; value?: string | null; maxKb: number; onChange: (v: string | null) => Promise<unknown>; wide?: boolean }) {
+  const run = useRun();
+  return (
+    <div className="row wrap">
+      {value && <img className={wide ? "banner-img" : "logo-img"} src={value} alt="" />}
+      <label className="btn ghost">{label}<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; run(async () => onChange(await readImage(f, maxKb)), "Save ho gaya"); }} /></label>
+      {value && <Btn kind="ghost" onClick={() => run(() => onChange(null), "Hata diya")}>Hatayein</Btn>}
+    </div>
+  );
+}
+
+function ThemePick({ value, onPick }: { value: string; onPick: (t: string) => void }) {
+  const colors: Record<string, string> = { indigo: "#4f46e5", emerald: "#0f766e", rose: "#e11d48", amber: "#b45309", slate: "#334155" };
+  return (
+    <div className="swatches" role="group" aria-label="Theme">
+      {Object.entries(colors).map(([t, c]) => <button key={t} type="button" title={t} aria-label={t} aria-pressed={value === t} style={{ background: c }} onClick={() => onPick(t)} />)}
+    </div>
+  );
+}
+
+/** Everything the platform used to keep in .env: gateway, mail, SMS, name, logo, banner and theme. */
+export function AdminPlatform() {
+  const { data, error, reload } = useData<any>("/admin/platform");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  const save = async (body: object) => (await run(() => api("/admin/platform", body, "PUT"), "Save ho gaya")) && reload();
+  const set = (yes: boolean) => (yes ? "set hai; khali chhodein to wahi rahega" : "set nahi");
+  const b = data.branding;
+  return (
+    <>
+      <Card title="Naam, logo aur theme">
+        <p className="hint">Login page, pay page aur app mein yahi dikhta hai (white-label brand wale domain par us brand ka).</p>
+        <ImagePick label="Logo chunein" value={b.logo} maxKb={200} onChange={(logo) => save({ branding: { logo } })} />
+        <ImagePick label="Banner chunein" value={b.banner} maxKb={600} wide onChange={(banner) => save({ branding: { banner } })} />
+        <ThemePick value={b.theme} onPick={(theme) => save({ branding: { theme } })} />
+        <Form initial={b} label="Naam save" submit={(v) => save({ branding: { name: v.name || null, tagline: v.tagline || null, color: v.color || null } })} fields={[
+          { name: "name", label: "Platform ka naam", half: true }, { name: "color", label: "Rang (#4f46e5)", half: true }, { name: "tagline", label: "Tagline" },
+        ]} />
+      </Card>
+      <Card title="Plan ka online payment (gateway)">
+        <p className="hint">Dukaanein apna plan yahin se online bharti hain; paisa aate hi plan apne aap chalu ho jaata hai. DUMMY test mode hai. Razorpay webhook ka address:</p>
+        <p className="dns">{typeof location !== "undefined" ? location.origin : ""}/api/v1/public/webhooks/razorpay</p>
+        <Form initial={data.gateway} label="Gateway save" submit={(v) => save({ gateway: v })} fields={[
+          { name: "provider", label: "Gateway", type: "select", options: [{ value: "DUMMY", label: "Test (DUMMY)" }, { value: "RAZORPAY", label: "Razorpay" }], half: true },
+          { name: "mode", label: "Mode", type: "select", options: [{ value: "TEST", label: "Test" }, { value: "LIVE", label: "Live (asli paisa)" }], half: true },
+          { name: "keyId", label: "Key ID", half: true },
+          { name: "keySecret", label: `Key secret (${set(data.gateway.hasKeySecret)})`, type: "password", half: true },
+          { name: "webhookSecret", label: `Webhook secret (${set(data.gateway.hasWebhookSecret)})`, type: "password" },
+        ]} />
+      </Card>
+      <Card title="Platform ka email (SMTP)">
+        <p className="hint">Password reset, plan ki yaad aur suchnayein isi se jaati hain, jab dukaan ne apna email set na kiya ho. Password {set(data.smtp.hasPass)}.</p>
+        <Form initial={data.smtp} label="Email save" submit={(v) => save({ smtp: v })} fields={[
+          { name: "host", label: "SMTP server", half: true }, { name: "port", label: "Port", type: "number", def: 587, half: true },
+          { name: "user", label: "Username", half: true }, { name: "pass", label: "Password", type: "password", half: true }, { name: "from", label: "Kis naam se jaye (email)" },
+        ]} />
+      </Card>
+      <Card title="Platform ka SMS gateway">
+        <p className="hint">{"{phone}"} aur {"{message}"} apne aap bharte hain. Key {set(data.sms.hasAuth)}.</p>
+        <Form initial={data.sms} label="SMS save" submit={(v) => save({ sms: v })} fields={[
+          { name: "url", label: "URL (https://...)" }, { name: "method", label: "Method", type: "select", options: ["GET", "POST"], def: "GET", half: true },
+          { name: "auth", label: "Authorization header", type: "password", half: true }, { name: "body", label: "POST body (JSON)", type: "textarea" },
+        ]} />
+      </Card>
+    </>
+  );
+}
+
+const BRAND_FIELDS = [
+  { name: "name", label: "Brand ka naam", required: true, half: true },
+  { name: "domain", label: "Domain (billing.reseller.in)", half: true },
+  { name: "theme", label: "Theme", type: "select" as const, options: ["indigo", "emerald", "rose", "amber", "slate"], def: "indigo", half: true },
+  { name: "color", label: "Rang (#4f46e5)", half: true },
+  { name: "supportPhone", label: "Madad ka number", half: true },
+  { name: "supportEmail", label: "Madad ka email", type: "email" as const, half: true },
+  { name: "footer", label: "Bill / page ke neeche line" },
+  { name: "active", label: "Chalu", type: "check" as const, def: true },
+];
+const clean = (v: Record<string, any>) => Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === "" ? null : x]));
+
+/** White-label: resellers running the software under their own name and web address. */
+export function AdminBrands() {
+  const { data, error, reload } = useData<any[]>("/admin/brands");
+  const { data: shops, reload: reloadShops } = useData<any[]>("/admin/shops");
+  const run = useRun();
+  const [open, setOpen] = useState<string | null>(null);
+  const brand = data?.find((b) => b.id === open);
+  return (
+    <Card title="White-label brand" actions={<Action button={<><Plus size={15} /> Naya brand</>} title="Naya brand" fields={BRAND_FIELDS} submit={(v) => api("/admin/brands", clean(v)).then(reload)} />}>
+      <p className="hint">Reseller apne naam, logo, theme aur domain se ye software bech sakta hai. Us domain par register hui dukaan apne aap brand ki hoti hai.</p>
+      {!data ? <Loading error={error} /> : (
+        <DataView name="brands" rows={data} reload={reload} status={(b) => (!b.active ? "BAND" : b.verifiedAt ? "VERIFIED" : b.domain ? "PENDING" : "NO_DOMAIN")}
+          search={(b) => `${b.name} ${b.domain ?? ""}`}
+          columns={[
+            { key: "name", label: "Brand", render: (b: any) => <>{b.name}<small>{b.theme}</small></> },
+            { key: "domain", label: "Domain" },
+            { key: "verifiedAt", label: "Verify", render: (b: any) => (b.verifiedAt ? date(b.verifiedAt) : <Tag>PENDING</Tag>) },
+            { key: "shops", label: "Dukaan", num: true },
+          ]}
+          actions={(b: any) => (
+            <>
+              <Btn kind="ghost" onClick={() => setOpen(b.id)}>Kholo</Btn>
+              <Action kind="soft" button="Badlo" title={b.name} initial={b} fields={BRAND_FIELDS} submit={(v) => api(`/admin/brands/${b.id}`, clean(v), "PATCH").then(reload)} />
+            </>
+          )}
+        />
+      )}
+      {brand && (
+        <Modal title={brand.name} onClose={() => setOpen(null)} wide>
+          <ImagePick label="Logo" value={brand.logo} maxKb={200} onChange={(logo) => api(`/admin/brands/${brand.id}`, { logo }, "PATCH").then(reload)} />
+          <ImagePick label="Banner" value={brand.banner} maxKb={600} wide onChange={(banner) => api(`/admin/brands/${brand.id}`, { banner }, "PATCH").then(reload)} />
+          {brand.dns && !brand.verifiedAt && (
+            <>
+              <p>Reseller apne domain ki DNS mein ye TXT record daale, aur domain ko is app ke server par CNAME kare:</p>
+              <p className="dns">TXT · {brand.dns.name} · {brand.dns.value}</p>
+              <Btn onClick={() => run(async () => (await api(`/admin/brands/${brand.id}/verify`, {}), reload()), "Domain verify ho gaya")}>Verify</Btn>
+            </>
+          )}
+          <h3>Is brand ki dukaanein</h3>
+          <ul className="list">
+            {shops?.filter((s) => s.brandId === brand.id).map((s) => (
+              <li key={s.id}>{s.name} <Btn kind="ghost" onClick={() => run(async () => (await api(`/admin/shops/${s.id}/brand`, { brandId: null }, "PUT"), reloadShops(), reload()), "Brand se hata diya")}>Hatao</Btn></li>
+            ))}
+          </ul>
+          <Form label="Dukaan jodein" submit={(v) => run(async () => (await api(`/admin/shops/${v.shop}/brand`, { brandId: brand.id }, "PUT"), reloadShops(), reload()), "Dukaan brand mein jud gayi")} fields={[
+            { name: "shop", label: "Dukaan", type: "select", required: true, options: (shops ?? []).filter((s) => s.brandId !== brand.id).map((s) => ({ value: s.id, label: s.name })) },
+          ]} />
+          <div className="row end">
+            <Btn kind="danger" onClick={() => confirm(`${brand.name} brand hatayein?`) && run(async () => (await api(`/admin/brands/${brand.id}`, undefined, "DELETE"), setOpen(null), reload()), "Brand hata diya")}>Brand hatayein</Btn>
+          </div>
+        </Modal>
+      )}
+    </Card>
+  );
+}
+
+/** Changes the platform team made outside shops. */
+export function AdminAudit() {
+  const { data, error, reload } = useData<any[]>("/admin/audit");
+  return (
+    <Card title="Platform activity log">
+      {!data ? <Loading error={error} /> : (
+        <DataView name="platform-audit" rows={data} reload={reload} status={(r) => r.action} search={(r) => `${r.userName} ${r.entity} ${r.summary ?? ""}`}
+          columns={[
+            { key: "createdAt", label: "Kab", render: (r: any) => dateTime(r.createdAt) },
+            { key: "userName", label: "Kisne" },
+            { key: "action", label: "Kya", render: (r: any) => <Tag>{r.action}</Tag> },
+            { key: "entity", label: "Kis par" },
+            { key: "summary", label: "Detail" },
+          ]}
+        />
+      )}
+    </Card>
+  );
+}

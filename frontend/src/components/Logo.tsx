@@ -10,11 +10,13 @@ export function Mark({ size = 36 }: { size?: number }) {
   );
 }
 
-export const Logo = ({ size = 34, light }: { size?: number; light?: boolean }) => (
-  <span className={`logo ${light ? "light" : ""}`}>
-    <Mark size={size} />
-    <span>
-      Kashi<b>Shop</b>
+/** The platform's mark and name, or a white-label brand's own logo and name. */
+export const Logo = ({ size = 34, light, brand }: { size?: number; light?: boolean; brand?: { name: string; logo: string | null } | null }) => {
+  const own = brand && brand.name !== "KashiShop";
+  return (
+    <span className={`logo ${light ? "light" : ""}`}>
+      {brand?.logo ? <img className="brand-logo" src={brand.logo} alt="" /> : <Mark size={size} />}
+      <span>{own ? brand.name : <>Kashi<b>Shop</b></>}</span>
     </span>
-  </span>
-);
+  );
+};
