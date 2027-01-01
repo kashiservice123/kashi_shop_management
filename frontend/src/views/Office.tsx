@@ -523,7 +523,7 @@ function ShopRules() {
   const s = shop.settings;
   const cur = limits ?? Object.fromEntries(ROLE_ROWS.map((r) => [r, s.limits[r] ?? DEFAULT_LIMIT[r]]));
   const save = async (body: object) => (await run(() => api("/account/rules", body, "PATCH"), "Niyam save ho gaye")) && reload();
-  const set = (role: string, k: string, v: any) => setLimits({ ...cur, [role]: { ...cur[role], [k]: v } });
+  const set = (role: string, k: string, v: any) => setLimits((old) => { const base = old ?? cur; return { ...base, [role]: { ...base[role], [k]: v } }; });
   return (
     <Card title="Dukaan ke niyam" actions={<Btn disabled={!limits} onClick={() => save({ limits: cur }).then(() => setLimits(null))}>Limit save</Btn>}>
       <p className="hint">Limit se upar ka discount, udhaar ya return manager / owner ke approval se hi hoga.</p>
@@ -639,7 +639,7 @@ export function MyShift() {
       <fieldset className="perms">
         <legend>Note ginein</legend>
         {NOTE_VALUES.map((n) => (
-          <label key={n}>₹{n} × <input type="number" min={0} value={counts[n] ?? ""} onChange={(e) => setCounts({ ...counts, [n]: e.target.value })} aria-label={`${n} ke note`} style={{ width: 70 }} /></label>
+          <label key={n}>₹{n} × <input type="number" min={0} value={counts[n] ?? ""} onChange={(e) => { const v = e.target.value; setCounts((c) => ({ ...c, [n]: v })); }} aria-label={`${n} ke note`} style={{ width: 70 }} /></label>
         ))}
       </fieldset>
       <p className="line big"><span>Gina</span><b>{inr(counted)}</b></p>

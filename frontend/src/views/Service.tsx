@@ -238,7 +238,7 @@ function TripPlanner({ deliveries, drivers, reload }: { deliveries: any[]; drive
           </div>
           <fieldset className="perms"><legend>Order chunein ({pick.length}) · {free.filter((d) => pick.includes(d.id)).reduce((w, d) => w + (d.weightKg ?? 0), 0)} kg</legend>
             {!free.length && <Empty>Koi khula order nahi</Empty>}
-            {free.map((d) => <label key={d.id}><input type="checkbox" checked={pick.includes(d.id)} onChange={(e) => setPick(e.target.checked ? [...pick, d.id] : pick.filter((x) => x !== d.id))} /> {d.number} · {d.party?.name ?? d.address}{d.weightKg ? ` · ${d.weightKg} kg` : ""}</label>)}
+            {free.map((d) => <label key={d.id}><input type="checkbox" checked={pick.includes(d.id)} onChange={(e) => { const on = e.target.checked; setPick((all) => (on ? [...all, d.id] : all.filter((x) => x !== d.id))); }} /> {d.number} · {d.party?.name ?? d.address}{d.weightKg ? ` · ${d.weightKg} kg` : ""}</label>)}
           </fieldset>
           <Btn disabled={!driverId || !pick.length} onClick={plan}>Trip banao</Btn>
         </Modal>
@@ -307,7 +307,7 @@ export function Trips() {
             <div className="row wrap">
               {d.party?.phone && <a className="btn ghost" href={`tel:${d.party.phone}`}>Call</a>}
               <a className="btn ghost" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat != null ? `${d.lat},${d.lng}` : encodeURIComponent(d.address)}`}>Raasta</a>
-              {d.status !== "ON_WAY" && d.status !== "NEAR" && <Btn kind="soft" onClick={async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "ON_WAY" }), "Nikal gaye")) && (setSharing(true), reload())}>Nikla</Btn>}
+              {d.status !== "ON_WAY" && d.status !== "NEAR" && !d.tripId && <Btn kind="soft" onClick={async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "ON_WAY" }), "Nikal gaye")) && (setSharing(true), reload())}>Nikla</Btn>}
               <Action button="De diya" title="Customer ka OTP" fields={[{ name: "otp", label: "4 anko ka OTP", required: true }, { name: "cash", label: "Paisa mila ₹", type: "number", def: Number(d.cashToCollect) }, { name: "method", label: "Kaise mila", type: "select", options: ["CASH", "UPI", "CHEQUE"], def: "CASH", half: true }, { name: "reference", label: "UPI ref / cheque no.", half: true }]} submit={async (v) => { const r = await api(`/delivery/${d.id}/status`, { ...v, status: "DELIVERED" }); if (r.warning) alert(r.warning); reload(); }} />
               {d.items?.length > 0 && <Action kind="soft" button="Aadha diya" title="Customer ne kuch wapas kiya" fields={[{ name: "otp", label: "OTP", required: true }, ...d.items.map((l: any) => ({ name: l.id, label: `${l.name}: kitna wapas (liya tha ${Number(l.quantity)})`, type: "number" as const, def: 0, half: true })), { name: "cash", label: "Paisa mila ₹", type: "number" }, { name: "method", label: "Kaise", type: "select", options: ["CASH", "UPI", "CHEQUE"], def: "CASH" }, { name: "reason", label: "Wajah", required: true }]}
                 submit={(v) => api(`/delivery/${d.id}/outcome`, { result: "PARTIAL", otp: v.otp, cash: v.cash, method: v.method, reason: v.reason, returned: d.items.filter((l: any) => Number(v[l.id]) > 0).map((l: any) => ({ lineId: l.id, qty: Number(v[l.id]) })) }).then(reload)} />}

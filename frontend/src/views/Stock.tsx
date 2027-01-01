@@ -94,9 +94,10 @@ export function Expiry() {
 type Row = { productId: string; qty: string; cost: string };
 
 /** A small list of product + quantity rows, used by purchase, transfer and production. */
-function Lines({ rows, set, cost, label }: { rows: Row[]; set: (r: Row[]) => void; cost?: boolean; label: string }) {
+function Lines({ rows, set, cost, label }: { rows: Row[]; set: React.Dispatch<React.SetStateAction<Row[]>>; cost?: boolean; label: string }) {
   const { data } = useData<any>("/r/products?limit=1000&sort=name&dir=asc");
-  const patch = (i: number, p: Partial<Row>) => set(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  // functional update: two quick edits in a row must not undo each other
+  const patch = (i: number, p: Partial<Row>) => set((all) => all.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <fieldset className="lines">
       <legend>{label}</legend>
@@ -108,10 +109,10 @@ function Lines({ rows, set, cost, label }: { rows: Row[]; set: (r: Row[]) => voi
           </select>
           <input type="number" min="0" step="any" placeholder="Matra" aria-label="Matra" value={r.qty} onChange={(e) => patch(i, { qty: e.target.value })} />
           {cost && <input type="number" min="0" step="any" placeholder="Daam" aria-label="Daam" value={r.cost} onChange={(e) => patch(i, { cost: e.target.value })} />}
-          <button type="button" className="icon-btn danger" aria-label="Hatao" onClick={() => set(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}><Trash2 size={15} /></button>
+          <button type="button" className="icon-btn danger" aria-label="Hatao" onClick={() => set((all) => all.filter((_, j) => j !== i))} disabled={rows.length === 1}><Trash2 size={15} /></button>
         </div>
       ))}
-      <Btn kind="ghost" onClick={() => set([...rows, { productId: "", qty: "", cost: "" }])}><Plus size={14} /> Aur item</Btn>
+      <Btn kind="ghost" onClick={() => set((all) => [...all, { productId: "", qty: "", cost: "" }])}><Plus size={14} /> Aur item</Btn>
     </fieldset>
   );
 }
@@ -208,8 +209,8 @@ export function Purchases() {
       {receiving && (
         <Modal title={`Maal gino (GRN): ${receiving.number}`} onClose={() => setReceiving(null)} wide>
           <div className="form">
-            <label className="field half"><span>Supplier ka bill no.</span><input value={bill.supplierBillNo} onChange={(e) => setBill({ ...bill, supplierBillNo: e.target.value })} /></label>
-            <label className="field half"><span>Gaadi no.</span><input value={bill.vehicleNo} onChange={(e) => setBill({ ...bill, vehicleNo: e.target.value })} /></label>
+            <label className="field half"><span>Supplier ka bill no.</span><input value={bill.supplierBillNo} onChange={(e) => { const v = e.target.value; setBill((b) => ({ ...b, supplierBillNo: v })); }} /></label>
+            <label className="field half"><span>Gaadi no.</span><input value={bill.vehicleNo} onChange={(e) => { const v = e.target.value; setBill((b) => ({ ...b, vehicleNo: v })); }} /></label>
           </div>
           {receiving.lines.map((l: any) => {
             const set = (k: string, v: string) => setGot((s) => ({ ...s, [l.productId]: { ...s[l.productId], [k]: v } }));

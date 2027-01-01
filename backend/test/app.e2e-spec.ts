@@ -55,7 +55,7 @@ describe('KSM API', () => {
     const r = await p;
     if (r.status >= 300)
       throw new Error(
-        `${r.req.method} ${r.req.path} -> ${r.status} ${JSON.stringify(r.body)}`,
+        `${(r as any).req?.method} ${(r as any).req?.path} -> ${r.status} ${JSON.stringify(r.body)}`,
       );
     return r.body as T;
   };

@@ -26,7 +26,9 @@ export class Harness {
     const mod = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
-    this.app = mod.createNestApplication<NestExpressApplication>();
+    this.app = mod.createNestApplication<NestExpressApplication>({
+      rawBody: true,
+    });
     configure(this.app);
     await this.app.init();
     this.db = this.app.get(Db);
@@ -55,7 +57,8 @@ export class Harness {
     };
     return {
       get: (u: string) => call('get', u),
-      post: (u: string, b: object = {}) => call('post', u, b),
+      post: (u: string, b: object | null = {}) =>
+        call('post', u, b ?? undefined),
       patch: (u: string, b: object) => call('patch', u, b),
       put: (u: string, b: object) => call('put', u, b),
       del: (u: string) => call('delete', u),

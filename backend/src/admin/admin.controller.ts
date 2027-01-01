@@ -16,9 +16,11 @@ import { notify } from '../common/audit';
 import { type Ctx, Me, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import * as passwords from '../common/password';
-import { addDays, addMonths, parse, r2, zs } from '../common/util';
+import { addDays, parse, r2, zs } from '../common/util';
 import { BUSINESS_GROUPS } from '../catalog/business-types';
 import { readSite, siteSchema } from './site';
+import { activateInvoice } from './invoices';
+import { readPlatform, view, writePlatform } from './platform';
 import { limitPlan } from '../common/plans';
 import { safeShop } from '../common/settings';
 
@@ -417,43 +419,22 @@ export class AdminController {
   }
 
   @Post('invoices/:id/paid')
-  async paid(@Param('id') id: string) {
-    return this.db.$transaction(async (tx) => {
-      const claim = await tx.subscriptionInvoice.updateMany({
-        where: { id: parse(zs.id, id), status: 'PENDING' },
-        data: { status: 'PAID', paidAt: new Date() },
-      });
-      if (!claim.count)
-        throw new BadRequestException('Invoice pending nahi hai');
-      const inv = await tx.subscriptionInvoice.findUniqueOrThrow({
-        where: { id },
-      });
-      const shop = await tx.tenant.findUniqueOrThrow({
-        where: { id: inv.tenantId },
-      });
-      const from =
-        shop.periodEnd > new Date() && shop.subStatus === 'ACTIVE'
-          ? shop.periodEnd
-          : new Date();
-      await tx.tenant.update({
-        where: { id: shop.id },
-        data: {
-          plan: inv.plan,
-          addons: inv.addons,
-          yearly: inv.yearly,
-          subStatus: 'ACTIVE',
-          periodEnd: addMonths(from, inv.yearly ? 12 : 1),
-        },
-      });
-      await notify(
-        tx,
-        shop.id,
-        'Payment mil gaya',
-        `${inv.plan} plan chalu hai.`,
-        { role: 'OWNER' },
-      );
-      return { ok: true };
-    });
+  async paid(@Me() ctx: Ctx, @Param('id') id: string) {
+    await this.db.$transaction((tx) =>
+      activateInvoice(tx, parse(zs.id, id), `KSM: ${ctx.name}`),
+    );
+    return { ok: true };
+  }
+
+  /** Payment gateway, mail, SMS and branding for the whole platform (secrets never shown). */
+  @Get('platform')
+  async platform() {
+    return view(await readPlatform(this.db));
+  }
+
+  @Put('platform')
+  savePlatform(@Body() body: unknown) {
+    return writePlatform(this.db, body);
   }
 
   @Get('plans')

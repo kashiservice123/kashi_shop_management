@@ -451,9 +451,30 @@ export class SalesService {
           `Ye pata ${km} km door hai, delivery radius ${tenant.deliveryRadiusKm} km hai`,
         );
     }
+    // load weight for trip planning, from the products' own weight
+    let weightKg: number | null = null;
+    if (d.saleId) {
+      const lines = await tx.saleLine.findMany({
+        where: { saleId: d.saleId, productId: { not: null } },
+        select: { productId: true, quantity: true, freeQty: true },
+      });
+      const kg = await tx.product.findMany({
+        where: { id: { in: lines.map((l) => l.productId!) } },
+        select: { id: true, weightKg: true },
+      });
+      const total = lines.reduce(
+        (w, l) =>
+          w +
+          (kg.find((p) => p.id === l.productId)?.weightKg ?? 0) *
+            (Number(l.quantity) + Number(l.freeQty)),
+        0,
+      );
+      weightKg = total > 0 ? r2(total) : null;
+    }
     return tx.delivery.create({
       data: {
         tenantId: ctx.tenantId,
+        weightKg,
         number: await nextNumber(tx, ctx.tenantId, 'DLV'),
         saleId: d.saleId,
         partyId: d.partyId,

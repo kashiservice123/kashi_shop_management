@@ -91,6 +91,13 @@ model Tenant {
   rSubscription        Subscription[]
   rRouteDrop           RouteDrop[]
   rHeldBill            HeldBill[]
+  /// white-label brand this shop signed up under (null = KSM itself)
+  brandId              String?               @db.Uuid
+  brand                Brand?                @relation(fields: [brandId], references: [id])
+  /// the shop's own web address, e.g. billing.sharmakirana.in
+  customDomain         String?               @unique
+  domainToken          String?
+  domainVerifiedAt     DateTime?
 }
 
 model User {
@@ -1130,4 +1137,46 @@ model RouteDrop {
 
   @@unique([subscriptionId, date])
   @@index([tenantId, date])
+}
+
+/// a payment asked for through a gateway: a plan invoice (platform) or a customer's bill / khata (shop)
+model PaymentIntent {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String?   @db.Uuid
+  scope       String
+  kind        String
+  refId       String?
+  partyId     String?   @db.Uuid
+  amount      Decimal   @db.Decimal(14, 2)
+  provider    String
+  mode        String    @default("TEST")
+  status      String    @default("CREATED")
+  token       String    @unique
+  providerRef String?   @unique
+  url         String?
+  note        String?
+  paidAt      DateTime?
+  raw         Json      @default("{}")
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+/// a reseller's own brand: name, logo, colours and the domain their shops open KSM on
+model Brand {
+  id           String    @id @default(uuid()) @db.Uuid
+  name         String
+  domain       String?   @unique
+  logo         String?
+  banner       String?
+  color        String    @default("#4f46e5")
+  theme        String    @default("indigo")
+  supportPhone String?
+  supportEmail String?
+  footer       String?
+  active       Boolean   @default(true)
+  verifyToken  String
+  verifiedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  shops        Tenant[]
 }

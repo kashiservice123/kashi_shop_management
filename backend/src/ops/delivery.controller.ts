@@ -229,6 +229,14 @@ export class DeliveryController {
       throw new BadRequestException('Driver ye status nahi laga sakta');
     if (b.driverId && b.driverId !== d.driverId)
       await checkCanTake(this.db, ctx.tenantId, b.driverId);
+    // a trip's stops move with the trip: nothing leaves before the vehicle starts
+    if (d.tripId && ['ON_WAY', 'NEAR', 'DELIVERED'].includes(b.status)) {
+      const trip = await this.db.trip.findUnique({ where: { id: d.tripId } });
+      if (trip && !['STARTED', 'CANCELLED'].includes(trip.status))
+        throw new BadRequestException(
+          `Pehle trip ${trip.number} shuru karein (packet scan karke)`,
+        );
+    }
     if (
       CARRIERS.includes(ctx.role) &&
       ['ON_WAY', 'NEAR', 'DELIVERED'].includes(b.status) &&

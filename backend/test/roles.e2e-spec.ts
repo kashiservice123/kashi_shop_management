@@ -1,6 +1,7 @@
 import { Harness, ok, fails } from './harness';
 import { AutomationService } from '../src/admin/automation.service';
 import { addDays } from '../src/common/util';
+import { sign } from '../src/ops/gateway';
 
 /** Role-by-role business flows from the KSM flow document. */
 describe('KSM role flows', () => {
@@ -1429,6 +1430,302 @@ describe('KSM role flows', () => {
           .post(`/public/track/${d.trackToken}/review`, { rating: 1 }),
         400,
         /pehle hi/,
+      );
+    });
+  });
+
+  describe('Security', () => {
+    it("never lets one shop read or change another shop's new records", async () => {
+      const a = await h.shop('Dairy Milk Center');
+      const b = await h.shop('Kirana Store');
+      const p = await ok(
+        a.owner.post('/r/products', {
+          name: 'Milk',
+          sku: 'M',
+          sellingPrice: 50,
+        }),
+      );
+      await ok(a.owner.post('/inventory/in', { productId: p.id, qty: 100 }));
+      const c = await ok(
+        a.owner.post('/r/customers', { name: 'C', phone: '9555555551' }),
+      );
+      const sup = await ok(a.owner.post('/r/suppliers', { name: 'S' }));
+      const boy = await h.staff(a.owner, 'DELIVERY_BOY');
+      const cashierA = await h.staff(a.owner, 'CASHIER');
+      const sale = await ok(
+        a.owner.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 1 }],
+          method: 'CREDIT',
+          delivery: { address: 'X', driverId: boy.id },
+        }),
+      );
+      const d = (await ok<any[]>(a.owner.get('/delivery')))[0];
+      const appr = await ok(
+        cashierA.api.post('/approvals', { type: 'DISCOUNT', amount: 50 }),
+      );
+      const held = await ok(
+        a.owner.post('/shifts/held', { label: 'x', payload: {} }),
+      );
+      const po = await ok(
+        a.owner.post('/inventory/purchases', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, qty: 1, cost: 1 }],
+        }),
+      );
+      await ok(a.owner.patch('/account/rules', { grnAutoApprove: false }));
+      const grn = await ok(
+        a.owner.post('/godam/grn', {
+          supplierId: sup.id,
+          lines: [{ productId: p.id, received: 1, cost: 1 }],
+        }),
+      );
+      const sub = await ok(
+        a.owner.post('/routes/subscriptions', {
+          partyId: c.id,
+          productId: p.id,
+          qty: 1,
+          deliveryBoyId: boy.id,
+        }),
+      );
+      const drop = (await ok<any[]>(a.owner.get('/routes/today')))[0];
+      const trip = await ok(
+        a.owner.post('/trips', { driverId: boy.id, deliveryIds: [d.id] }),
+      );
+      const B = b.owner;
+      const no = [404, 400, 403];
+      const blocked = async (r: any, what: string) => {
+        const res = await r;
+        if (!no.includes(res.status))
+          throw new Error(`${what}: ${res.status} ${JSON.stringify(res.body)}`);
+      };
+      await blocked(
+        B.post(`/approvals/${appr.id}/decide`, { approve: true }),
+        'approval',
+      );
+      await blocked(
+        B.post(`/sales/${sale.id}/cancel`, { reason: 'hack try' }),
+        'cancel',
+      );
+      await blocked(B.post(`/sales/${sale.id}/print`), 'print');
+      await blocked(B.post(`/godam/grn/${grn.id}/approve`), 'grn approve');
+      await blocked(
+        B.post('/godam/grn', {
+          purchaseId: po.id,
+          lines: [{ productId: p.id, received: 1 }],
+        }),
+        'grn on PO',
+      );
+      await blocked(B.post(`/inventory/purchases/${po.id}/send`), 'po send');
+      await blocked(B.post(`/delivery/${d.id}/auto-assign`), 'auto assign');
+      await blocked(B.post(`/delivery/${d.id}/deposit`), 'deposit');
+      await blocked(
+        B.post('/delivery/settle', { userId: boy.id, counted: 0 }),
+        'settle',
+      );
+      await blocked(B.get(`/delivery/khata/${boy.id}`), 'khata');
+      await blocked(B.get(`/trips/${trip.id}`), 'trip');
+      await blocked(
+        B.post(`/trips/${trip.id}/settle`, { counted: 0 }),
+        'trip settle',
+      );
+      await blocked(
+        B.post(`/routes/drops/${drop.id}`, { status: 'SKIPPED' }),
+        'drop',
+      );
+      await blocked(
+        B.post('/routes/subscriptions', {
+          id: sub.id,
+          partyId: c.id,
+          productId: p.id,
+          qty: 9,
+        }),
+        'sub edit',
+      );
+      await blocked(
+        B.post(`/routes/subscriptions/${sub.id}/recharge`, { amount: 1 }),
+        'recharge',
+      );
+      await blocked(
+        B.post(`/godam/returns/${d.id}`, { lines: [] }),
+        'return in',
+      );
+      // other shop's deleteMany-style endpoints change nothing
+      await ok(B.del(`/shifts/held/${held.id}`));
+      expect((await ok<any[]>(a.owner.get('/shifts/held'))).length).toBe(1);
+      expect((await ok<any[]>(B.get('/approvals'))).length).toBe(0);
+      expect((await ok<any[]>(B.get('/trips'))).length).toBe(0);
+      expect((await ok<any[]>(B.get('/godam/grn'))).length).toBe(0);
+      expect((await ok<any[]>(B.get('/routes/subscriptions'))).length).toBe(0);
+      // one shop's cashier cannot spend another person's approval
+      await ok(a.owner.post(`/approvals/${appr.id}/decide`, { approve: true }));
+      const other = await h.staff(a.owner, 'CASHIER');
+      await fails(
+        other.api.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          discount: 50,
+          approvalIds: [appr.id],
+        }),
+        400,
+      );
+    });
+
+    it('keeps staff inside their role on the new screens', async () => {
+      const { owner } = await h.shop('Kirana Store');
+      const cashier = await h.staff(owner, 'CASHIER');
+      const driver = await h.staff(owner, 'DRIVER');
+      await fails(cashier.api.patch('/account/rules', { codLimit: 1 }), 403);
+      await fails(cashier.api.get('/admin/security'), 403);
+      await fails(
+        cashier.api.post('/routes/bill-month', { month: '2027-01' }),
+        403,
+      );
+      await fails(driver.api.get('/shifts'), 403);
+      await fails(driver.api.post('/godam/grn', { lines: [] }), 403);
+      await fails(
+        driver.api.post('/trips', { driverId: driver.id, deliveryIds: [] }),
+        403,
+      );
+      await fails(driver.api.get('/delivery/cash'), 403);
+      // the delivery person never sees the customer's OTP
+      const list = await ok<any[]>(driver.api.get('/delivery'));
+      expect(list.every((x) => x.otp === undefined)).toBe(true);
+      // malformed input is refused, not crashed
+      await fails(owner.post('/approvals', { type: 'HACK', amount: -1 }), 400);
+      await fails(owner.post('/shifts/close', { notes: { '3': 1 } }), 400);
+      await fails(owner.get('/inventory/reorder?leadDays=1;drop table'), 400);
+      await fails(
+        owner.post('/approvals/not-a-uuid/decide', { approve: true }),
+        400,
+      );
+    });
+  });
+
+  describe('Payments (gateway + webhook)', () => {
+    it('pays a plan invoice online in test mode and switches the plan on by itself', async () => {
+      const { owner, id } = await h.shop('Kirana Store');
+      const admin = await h.superAdmin();
+      const saved = await ok(
+        admin.put('/admin/platform', {
+          gateway: {
+            provider: 'DUMMY',
+            mode: 'TEST',
+            webhookSecret: 'whsec-test-123',
+          },
+          smtp: { host: 'smtp.test', pass: 'mailpass' },
+        }),
+      );
+      expect(saved.gateway).toMatchObject({
+        provider: 'DUMMY',
+        hasWebhookSecret: true,
+      });
+      expect(JSON.stringify(saved)).not.toContain('whsec-test-123');
+      expect(JSON.stringify(saved)).not.toContain('mailpass');
+      const inv = await ok(owner.post('/account/plan', { plan: 'Gold' }));
+      const intent = await ok(owner.post(`/account/invoices/${inv.id}/pay`));
+      expect(intent.url).toContain(`/pay/${intent.token}`);
+      const page = await ok(h.api().get(`/public/pay/${intent.token}`));
+      expect(page).toMatchObject({
+        amount: 1499,
+        status: 'CREATED',
+        provider: 'DUMMY',
+      });
+      // a forged webhook is refused
+      await fails(
+        h
+          .api()
+          .post('/public/webhooks/dummy')
+          .set('x-ksm-signature', 'bad')
+          .send({ ref: `dummy_${intent.id}`, status: 'PAID' }),
+        403,
+      );
+      await ok(
+        h.api().post(`/public/pay/${intent.token}/dummy`, { result: 'PAID' }),
+      );
+      const me = await ok(owner.get('/auth/me'));
+      expect(me.shop).toMatchObject({ plan: 'Gold', subStatus: 'ACTIVE' });
+      // the same webhook again changes nothing
+      const again = await ok(
+        h.api().post(`/public/pay/${intent.token}/dummy`, { result: 'PAID' }),
+      );
+      expect(again.repeat).toBe(true);
+      const invoices = await h.db.subscriptionInvoice.findMany({
+        where: { tenantId: id },
+      });
+      expect(invoices[0].status).toBe('PAID');
+      await h.db.siteSetting.deleteMany({ where: { id: 'platform' } });
+    });
+
+    it("takes a customer's bill online through the shop's own gateway into the khata", async () => {
+      const { owner, id } = await h.shop('Kirana Store');
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Ghee',
+          sku: 'GH',
+          sellingPrice: 600,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 5 }));
+      const c = await ok(
+        owner.post('/r/customers', {
+          name: 'Online wala',
+          phone: '9666666661',
+        }),
+      );
+      const sale = await ok(
+        owner.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 1 }],
+          method: 'CREDIT',
+        }),
+      );
+      const g = await ok(
+        owner.put('/comms/gateway', {
+          provider: 'DUMMY',
+          webhookSecret: 'shop-secret-1',
+        }),
+      );
+      expect(g.webhookUrl).toContain(`/public/webhooks/dummy/${id}`);
+      expect(g.hasWebhookSecret).toBe(true);
+      const cashier = await h.staff(owner, 'CASHIER');
+      await fails(
+        cashier.api.put('/comms/gateway', { provider: 'RAZORPAY' }),
+        403,
+      );
+      const link = await ok(owner.post('/payments/link', { saleId: sale.id }));
+      expect(link.amount).toBe(600);
+      // a signed webhook with the shop's secret, exactly as the gateway would send it
+      const body = JSON.stringify({ ref: `dummy_${link.id}`, status: 'PAID' });
+      await fails(
+        h
+          .api()
+          .post(`/public/webhooks/dummy/${id}`, null)
+          .set('Content-Type', 'application/json')
+          .set('x-ksm-signature', sign(body, 'wrong'))
+          .send(body),
+        403,
+      );
+      await ok(
+        h
+          .api()
+          .post(`/public/webhooks/dummy/${id}`, null)
+          .set('Content-Type', 'application/json')
+          .set('x-ksm-signature', sign(body, 'shop-secret-1'))
+          .send(body),
+      );
+      expect((await ok(owner.get(`/sales/${sale.id}`))).status).toBe('PAID');
+      const dues = await ok<any[]>(owner.get('/money/dues'));
+      expect(dues.find((d) => d.id === c.id).balance).toBe(0);
+      // another shop's webhook address cannot settle this payment
+      const other = await h.shop('Kirana Store');
+      await fails(
+        h
+          .api()
+          .post(`/public/webhooks/dummy/${other.id}`, null)
+          .set('Content-Type', 'application/json')
+          .set('x-ksm-signature', sign(body, 'ksm-dummy-webhook-secret'))
+          .send(body),
+        404,
       );
     });
   });
