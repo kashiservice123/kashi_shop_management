@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { audit, notify } from '../common/audit';
@@ -14,6 +15,7 @@ import { CommsService } from '../comms/comms.service';
 import { Db } from '../common/db';
 import { distanceKm, owned, parse, r2, today, zs } from '../common/util';
 import { shopSettings } from '../common/settings';
+import { checkCanTake, load as carrierLoad } from './carrier.util';
 import { SalesService } from './sales.service';
 
 /** Tells the customer the order left, with the OTP and the tracking link. */
@@ -225,7 +227,16 @@ export class DeliveryController {
       !['ON_WAY', 'NEAR', 'DELIVERED', 'FAILED'].includes(b.status)
     )
       throw new BadRequestException('Driver ye status nahi laga sakta');
-    if (b.driverId) await owned(this.db, 'user', ctx.tenantId, b.driverId);
+    if (b.driverId && b.driverId !== d.driverId)
+      await checkCanTake(this.db, ctx.tenantId, b.driverId);
+    if (
+      CARRIERS.includes(ctx.role) &&
+      ['ON_WAY', 'NEAR', 'DELIVERED'].includes(b.status) &&
+      !d.acceptedAt &&
+      d.kind === 'LOCAL' &&
+      (await shopSettings(this.db, ctx.tenantId)).requireAccept
+    )
+      throw new BadRequestException('Pehle order accept karein');
     if (b.status === 'DELIVERED' && b.otp !== d.otp)
       throw new BadRequestException('OTP galat hai. Customer se poochhein.');
     const cash =
@@ -481,6 +492,188 @@ export class DeliveryController {
 
   private sendOtp(tenantId: string, d: any) {
     return sendOtp(this.db, this.comms, tenantId, d);
+  }
+
+  /** The delivery boy takes the order. */
+  @Post(':id/accept')
+  @Perm('tracking')
+  @AlwaysWritable()
+  async accept(@Me() ctx: Ctx, @Param('id') id: string) {
+    const d = await this.load(ctx, id);
+    if (d.driverId !== ctx.userId || d.status !== 'ASSIGNED')
+      throw new BadRequestException('Ye order aapko nahi mila');
+    await this.db.delivery.update({
+      where: { id: d.id },
+      data: {
+        acceptedAt: new Date(),
+        history: [
+          ...(d.history as any[]),
+          { status: 'ACCEPTED', at: new Date().toISOString(), by: ctx.name },
+        ],
+      },
+    });
+    return { ok: true };
+  }
+
+  /** The delivery boy cannot take it: it goes back to the shop to give to someone else. */
+  @Post(':id/decline')
+  @Perm('tracking')
+  @AlwaysWritable()
+  async decline(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: any) {
+    const reason = parse(
+      z.string().trim().min(3, 'wajah likhein').max(200),
+      body?.reason ?? '',
+    );
+    const d = await this.load(ctx, id);
+    if (d.driverId !== ctx.userId || d.status !== 'ASSIGNED' || d.tripId)
+      throw new BadRequestException('Ye order mana nahi ho sakta');
+    await this.db.delivery.update({
+      where: { id: d.id },
+      data: {
+        driverId: null,
+        acceptedAt: null,
+        status: d.packedAt ? 'PACKED' : 'CREATED',
+        history: [
+          ...(d.history as any[]),
+          {
+            status: 'DECLINED',
+            note: reason,
+            at: new Date().toISOString(),
+            by: ctx.name,
+          },
+        ],
+      },
+    });
+    await notify(
+      this.db,
+      ctx.tenantId,
+      'Order mana kiya',
+      `${d.number}: ${ctx.name} (${reason})`,
+      { role: 'OWNER' },
+    );
+    return { ok: true };
+  }
+
+  /** Give the order to the nearest free delivery boy (then driver) under the limits. */
+  @Post(':id/auto-assign')
+  @Perm('delivery')
+  async autoAssign(@Me() ctx: Ctx, @Param('id') id: string) {
+    const d = await this.load(ctx, id);
+    if (!['CREATED', 'PACKED'].includes(d.status))
+      throw new BadRequestException(`Delivery ${d.status} hai`);
+    const [shop, people] = await Promise.all([
+      this.db.tenant.findUniqueOrThrow({ where: { id: ctx.tenantId } }),
+      this.db.user.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          role: { in: CARRIERS },
+          active: true,
+          deletedAt: null,
+        },
+      }),
+    ]);
+    const rules = await shopSettings(this.db, ctx.tenantId);
+    const at =
+      d.lat != null
+        ? { lat: d.lat, lng: d.lng! }
+        : shop.lat != null
+          ? { lat: shop.lat, lng: shop.lng! }
+          : null;
+    const ranked: { u: (typeof people)[number]; open: number; km: number }[] =
+      [];
+    for (const u of people) {
+      const l = await carrierLoad(this.db, ctx.tenantId, u.id);
+      if (l.open >= rules.maxOpenOrders || l.cash > rules.codLimit) continue;
+      const km =
+        at && u.lastLat != null
+          ? distanceKm(at.lat, at.lng, u.lastLat, u.lastLng!)
+          : 9999;
+      ranked.push({ u, open: l.open, km });
+    }
+    // local boys before drivers, then the nearest, then the least busy
+    ranked.sort(
+      (a, b) =>
+        Number(a.u.role !== 'DELIVERY_BOY') -
+          Number(b.u.role !== 'DELIVERY_BOY') ||
+        a.km - b.km ||
+        a.open - b.open,
+    );
+    const pick = ranked[0];
+    if (!pick)
+      throw new BadRequestException('Abhi koi delivery wala free nahi');
+    await this.db.delivery.update({
+      where: { id: d.id },
+      data: {
+        driverId: pick.u.id,
+        status: 'ASSIGNED',
+        acceptedAt: null,
+        history: [
+          ...(d.history as any[]),
+          {
+            status: 'ASSIGNED',
+            note: `auto: ${pick.u.name}`,
+            at: new Date().toISOString(),
+            by: ctx.name,
+          },
+        ],
+      },
+    });
+    await notify(
+      this.db,
+      ctx.tenantId,
+      'Naya order',
+      `${d.number}: ${d.address}`,
+      { userId: pick.u.id },
+    );
+    return {
+      driverId: pick.u.id,
+      name: pick.u.name,
+      km: pick.km === 9999 ? null : pick.km,
+    };
+  }
+
+  /** The carrier's open orders in a sensible order: nearest first from where they are. */
+  @Get('route')
+  @Perm('tracking')
+  async route(@Me() ctx: Ctx, @Query() q: any) {
+    const here = parse(
+      z.object({ lat: coords.lat.optional(), lng: coords.lng.optional() }),
+      q,
+    );
+    const open = await this.db.delivery.findMany({
+      where: {
+        tenantId: ctx.tenantId,
+        driverId: ctx.userId,
+        status: { in: ['ASSIGNED', 'ON_WAY', 'NEAR'] },
+      },
+      select: {
+        id: true,
+        number: true,
+        address: true,
+        lat: true,
+        lng: true,
+        status: true,
+      },
+    });
+    let cur =
+      here.lat != null && here.lng != null
+        ? { lat: here.lat, lng: here.lng }
+        : null;
+    const left = [...open];
+    const out: typeof open = [];
+    while (left.length) {
+      let i = 0;
+      if (cur)
+        left.forEach((d, j) => {
+          const dist = (x: typeof d) =>
+            x.lat == null ? 1e9 : distanceKm(cur!.lat, cur!.lng, x.lat, x.lng!);
+          if (dist(d) < dist(left[i])) i = j;
+        });
+      const next = left.splice(i, 1)[0];
+      out.push(next);
+      if (next.lat != null) cur = { lat: next.lat, lng: next.lng! };
+    }
+    return out;
   }
 
   /** The driver's phone reports its position; nearby trips are marked automatically. */

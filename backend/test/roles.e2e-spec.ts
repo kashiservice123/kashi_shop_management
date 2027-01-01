@@ -1172,4 +1172,178 @@ describe('KSM role flows', () => {
       expect((await ok<any[]>(other.api.get('/trips'))).length).toBe(0);
     });
   });
+
+  describe('Delivery boy', () => {
+    const setup = async () => {
+      const { owner, id } = await h.shop('Dairy Milk Center');
+      const milk = await ok(
+        owner.post('/r/products', {
+          name: 'Doodh 1L',
+          sku: 'MLK',
+          sellingPrice: 60,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: milk.id, qty: 1000 }));
+      const boy = await h.staff(owner, 'DELIVERY_BOY');
+      const c = await ok(
+        owner.post('/r/customers', { name: 'Verma ji', phone: '9333333331' }),
+      );
+      return { owner, id, milk, boy, c };
+    };
+
+    it('accepts or declines, respects max open orders and the cash-in-hand limit', async () => {
+      const { owner, milk, boy, c } = await setup();
+      await ok(
+        owner.patch('/account/rules', {
+          requireAccept: true,
+          maxOpenOrders: 2,
+          codLimit: 100,
+        }),
+      );
+      const mk = () =>
+        ok(
+          owner.post('/sales', {
+            partyId: c.id,
+            lines: [{ productId: milk.id, qty: 2 }],
+            method: 'CREDIT',
+            delivery: { address: 'Gali 4', driverId: boy.id },
+          }),
+        );
+      await mk();
+      await mk();
+      await fails(
+        owner.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: milk.id, qty: 2 }],
+          method: 'CREDIT',
+          delivery: { address: 'Gali 4', driverId: boy.id },
+        }),
+        400,
+        /max 2/,
+      );
+      const mine = await ok<any[]>(boy.api.get('/delivery'));
+      expect(mine.length).toBe(2);
+      const [d1, d2] = mine;
+      await fails(
+        boy.api.post(`/delivery/${d1.id}/status`, { status: 'ON_WAY' }),
+        400,
+        /accept/,
+      );
+      await ok(
+        boy.api.post(`/delivery/${d2.id}/decline`, {
+          reason: 'Cycle puncture',
+        }),
+      );
+      await ok(boy.api.post(`/delivery/${d1.id}/accept`));
+      await ok(boy.api.post(`/delivery/${d1.id}/status`, { status: 'ON_WAY' }));
+      const otp = (await ok<any[]>(owner.get('/delivery'))).find(
+        (x) => x.id === d1.id,
+      ).otp;
+      const done = await ok(
+        boy.api.post(`/delivery/${d1.id}/status`, { status: 'DELIVERED', otp }),
+      );
+      expect(done.warning).toContain('jama');
+      // carrying ₹120 > ₹100: no new orders until deposited
+      const d3 = await ok(
+        owner.post('/delivery', { address: 'Gali 5', partyId: c.id }),
+      );
+      await fails(
+        owner.post(`/delivery/${d3.id}/status`, {
+          status: 'ASSIGNED',
+          driverId: boy.id,
+        }),
+        400,
+        /jama/,
+      );
+      await fails(
+        owner.post(`/delivery/${d3.id}/auto-assign`),
+        400,
+        /free nahi/,
+      );
+      await ok(
+        owner.post('/delivery/settle', { userId: boy.id, counted: 120 }),
+      );
+      const auto = await ok(owner.post(`/delivery/${d3.id}/auto-assign`));
+      expect(auto.driverId).toBe(boy.id);
+      const route = await ok<any[]>(boy.api.get('/delivery/route'));
+      expect(route.map((r) => r.id)).toContain(d3.id);
+    });
+
+    it('runs the milk round: list without paused homes, extra, skip, jars, prepaid, wastage and month bill', async () => {
+      const { owner, milk, boy, c } = await setup();
+      const c2 = await ok(
+        owner.post('/r/customers', { name: 'Away', phone: '9333333332' }),
+      );
+      const s1 = await ok(
+        owner.post('/routes/subscriptions', {
+          partyId: c.id,
+          productId: milk.id,
+          qty: 2,
+          deliveryBoyId: boy.id,
+          prepaid: true,
+          jarDeposit: 1,
+        }),
+      );
+      await ok(
+        owner.post('/routes/subscriptions', {
+          partyId: c2.id,
+          productId: milk.id,
+          qty: 1,
+          deliveryBoyId: boy.id,
+          pauseFrom: '2000-01-01',
+        }),
+      );
+      await ok(
+        owner.post(`/routes/subscriptions/${s1.id}/recharge`, {
+          amount: 300,
+          method: 'UPI',
+        }),
+      );
+      const list = await ok<any[]>(boy.api.get('/routes/today'));
+      expect(list.length).toBe(1);
+      const d = await ok(
+        boy.api.post(`/routes/drops/${list[0].id}`, {
+          status: 'DELIVERED',
+          delivered: 3,
+          emptiesGiven: 3,
+          emptiesBack: 1,
+        }),
+      );
+      expect(d.amount).toBe(180);
+      expect(d.warnings.join()).toContain('jar');
+      expect(d.warnings.join()).toContain('recharge');
+      await fails(
+        boy.api.post(`/routes/drops/${list[0].id}`, { status: 'SKIPPED' }),
+        400,
+        /ho chuka/,
+      );
+      await fails(boy.api.post('/routes/close', { taken: 5 }), 400, /wastage/);
+      expect(
+        (
+          await ok(
+            boy.api.post('/routes/close', {
+              taken: 5,
+              back: 1,
+              reason: 'Ek packet phata',
+            }),
+          )
+        ).wastage,
+      ).toBe(1);
+      const stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === milk.id).quantity).toBe(997);
+      const month = new Date(Date.now() + 19_800_000).toISOString().slice(0, 7);
+      await fails(boy.api.post('/routes/bill-month', { month }), 403);
+      const bill = await ok(owner.post('/routes/bill-month', { month }));
+      expect(bill.bills).toEqual([
+        { partyId: c.id, number: expect.any(String), total: 180 },
+      ]);
+      // ₹300 advance - ₹180 bill = ₹120 advance left
+      const dues = await ok<any[]>(owner.get('/money/dues'));
+      expect(dues.find((x) => x.id === c.id).balance).toBe(-120);
+      expect(
+        (await ok(owner.get('/inventory'))).find((x: any) => x.id === milk.id)
+          .quantity,
+      ).toBe(997);
+    });
+  });
 });

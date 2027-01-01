@@ -14,6 +14,7 @@ import { ApprovalsController } from './ops/approvals.controller';
 import { ShiftsController } from './ops/shifts.controller';
 import { GodamController } from './ops/godam.controller';
 import { TripsController } from './ops/trips.controller';
+import { RoutesController } from './ops/routes.controller';
 import { TeamController } from './ops/team.controller';
 import { AuthGuard } from './common/auth';
 import { DbModule } from './common/db';
@@ -53,6 +54,7 @@ import { ResourcesModule } from './resources/resources';
     ShiftsController,
     GodamController,
     TripsController,
+    RoutesController,
     PublicController,
     AdminController,
     AccountController,

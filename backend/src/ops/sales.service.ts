@@ -26,6 +26,7 @@ import {
   warnLow,
 } from './stock.service';
 import { randomBytes } from 'node:crypto';
+import { checkCanTake } from './carrier.util';
 import { limitFor, shopSettings } from '../common/settings';
 import { DECIDERS, NeedsApproval, useApproval } from './approval.util';
 
@@ -436,7 +437,7 @@ export class SalesService {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
     });
-    if (d.driverId) await owned(tx, 'user', ctx.tenantId, d.driverId);
+    if (d.driverId) await checkCanTake(tx, ctx.tenantId, d.driverId);
     if (
       !d.force &&
       tenant.lat != null &&

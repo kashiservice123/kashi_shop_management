@@ -94,6 +94,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "performance": return <Performance />;
     case "messages": return <Messages />;
     case "guide": return <Guide modules={me.modules} />;
+    case "empties": return <><service.Subscriptions />{resource("empties")}</>;
     case "vehicles": return <>{resource("vehicles")}<service.VehicleSpend /></>;
     case "tickets": return <admin.AdminTickets />;
     default: return views[module] ? resource(module) : null;
