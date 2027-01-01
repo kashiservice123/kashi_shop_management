@@ -322,7 +322,7 @@ export class StaffController {
           .string()
           .regex(/^\d{4}-\d\d-\d\d$/)
           .default(today()),
-        status: z.enum(['PRESENT', 'ABSENT', 'HALF', 'LEAVE']),
+        status: z.enum(['PRESENT', 'LATE', 'ABSENT', 'HALF', 'LEAVE']),
       }),
       body,
     );

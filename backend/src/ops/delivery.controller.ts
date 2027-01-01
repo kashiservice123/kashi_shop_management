@@ -15,6 +15,9 @@ import { Db } from '../common/db';
 import { distanceKm, owned, parse, r2, zs } from '../common/util';
 import { SalesService } from './sales.service';
 
+/** Staff who carry goods and cash to customers. */
+export const CARRIERS = ['DRIVER', 'DELIVERY_BOY'];
+
 export const DELIVERY_STATUS = [
   'CREATED',
   'PACKED',
@@ -216,6 +219,19 @@ export class DeliveryController {
           `${d.number}: ${d.address}`,
           { userId: b.driverId },
         );
+      // cash in a delivery person's hand is owed to the shop until deposited
+      const carrier = b.driverId ?? d.driverId;
+      if (b.status === 'DELIVERED' && cash > 0 && carrier)
+        await tx.staffLedger.create({
+          data: {
+            tenantId: ctx.tenantId,
+            userId: carrier,
+            amount: cash,
+            reason: `COD ${d.number}`,
+            refId: d.id,
+            byName: ctx.name,
+          },
+        });
       if (b.status === 'DELIVERED' && cash > 0 && d.partyId)
         await this.sales.receive(tx, ctx, {
           partyId: d.partyId,
@@ -356,22 +372,190 @@ export class DeliveryController {
     return { vehicles, expenses };
   }
 
+  /** The delivery boy hands one order's COD in at the counter; a shortfall stays on their khata. */
   @Post(':id/deposit')
   @Perm('cash')
-  async deposit(@Me() ctx: Ctx, @Param('id') id: string) {
+  async deposit(
+    @Me() ctx: Ctx,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const b = parse(z.object({ amount: zs.money.optional() }), body);
     const d = await this.load(ctx, id);
-    await this.db.delivery.update({
-      where: { id: d.id },
-      data: { cashDeposited: true },
+    if (d.status !== 'DELIVERED')
+      throw new BadRequestException('Pehle delivery poori ho');
+    const amount = b.amount ?? Number(d.cashCollected);
+    await this.db.$transaction(async (tx) => {
+      const claim = await tx.delivery.updateMany({
+        where: { id: d.id, cashDeposited: false },
+        data: { cashDeposited: true },
+      });
+      if (!claim.count) throw new BadRequestException('Ye cash jama ho chuka');
+      if (d.driverId && amount > 0)
+        await tx.staffLedger.create({
+          data: {
+            tenantId: ctx.tenantId,
+            userId: d.driverId,
+            amount: -amount,
+            reason: `Jama ${d.number}`,
+            refId: d.id,
+            byName: ctx.name,
+            shiftId: await this.shiftOf(tx, ctx),
+          },
+        });
+      await audit(
+        tx,
+        ctx,
+        'CASH_DEPOSIT',
+        'delivery',
+        d.id,
+        `${d.number} ₹${r2(amount)} (liya tha ₹${r2(Number(d.cashCollected))})`,
+      );
     });
-    await audit(
-      this.db,
-      ctx,
-      'CASH_DEPOSIT',
-      'delivery',
-      d.id,
-      `${d.number} ₹${r2(Number(d.cashCollected))}`,
+    const short = r2(Number(d.cashCollected) - amount);
+    if (short > 0 && d.driverId)
+      await notify(
+        this.db,
+        ctx.tenantId,
+        'COD kam jama',
+        `${d.number}: ₹${short} kam, khate mein likha`,
+        { role: 'OWNER' },
+      );
+    return { ok: true, short };
+  }
+
+  private async shiftOf(tx: any, ctx: Ctx) {
+    const s = await tx.shift.findFirst({
+      where: { tenantId: ctx.tenantId, userId: ctx.userId, status: 'OPEN' },
+      select: { id: true },
+    });
+    return (s?.id as string | undefined) ?? null;
+  }
+
+  /** What each delivery person holds: undeposited COD and their khata balance. */
+  @Get('cash')
+  @Perm('cash', 'delivery')
+  async cashInHand(@Me() ctx: Ctx) {
+    const [pending, ledger, people] = await Promise.all([
+      this.db.delivery.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          status: 'DELIVERED',
+          cashDeposited: false,
+          cashCollected: { gt: 0 },
+        },
+        select: {
+          id: true,
+          number: true,
+          driverId: true,
+          cashCollected: true,
+          deliveredAt: true,
+        },
+      }),
+      this.db.staffLedger.groupBy({
+        by: ['userId'],
+        where: { tenantId: ctx.tenantId },
+        _sum: { amount: true },
+      }),
+      this.db.user.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          role: { in: CARRIERS },
+          deletedAt: null,
+        },
+        select: { id: true, name: true, role: true, phone: true },
+      }),
+    ]);
+    return people.map((p) => ({
+      ...p,
+      orders: pending.filter((d) => d.driverId === p.id),
+      inHand: r2(
+        pending
+          .filter((d) => d.driverId === p.id)
+          .reduce((t, d) => t + Number(d.cashCollected), 0),
+      ),
+      khata: r2(
+        Number(ledger.find((l) => l.userId === p.id)?._sum.amount ?? 0),
+      ),
+    }));
+  }
+
+  /** End of day: all of one person's COD in one go, counted at the counter. */
+  @Post('settle')
+  @Perm('cash')
+  async settle(@Me() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(
+      z.object({ userId: zs.id, counted: zs.money, note: zs.opt }),
+      body,
     );
-    return { ok: true };
+    const person = await owned(this.db, 'user', ctx.tenantId, b.userId);
+    return this.db.$transaction(async (tx) => {
+      const open = await tx.delivery.findMany({
+        where: {
+          tenantId: ctx.tenantId,
+          driverId: person.id,
+          status: 'DELIVERED',
+          cashDeposited: false,
+        },
+      });
+      const expected = r2(
+        open.reduce((t, d) => t + Number(d.cashCollected), 0),
+      );
+      await tx.delivery.updateMany({
+        where: { id: { in: open.map((d) => d.id) } },
+        data: { cashDeposited: true },
+      });
+      if (b.counted > 0)
+        await tx.staffLedger.create({
+          data: {
+            tenantId: ctx.tenantId,
+            userId: person.id,
+            amount: -b.counted,
+            reason: `Din ka hisaab (${open.length} order)${b.note ? `: ${b.note}` : ''}`,
+            byName: ctx.name,
+            shiftId: await this.shiftOf(tx, ctx),
+          },
+        });
+      const short = r2(expected - b.counted);
+      if (short !== 0)
+        await notify(
+          tx,
+          ctx.tenantId,
+          short > 0 ? 'COD kam jama' : 'COD zyada jama',
+          `${person.name}: hona ₹${expected}, mila ₹${b.counted}`,
+          { role: 'OWNER' },
+        );
+      await audit(
+        tx,
+        ctx,
+        'CASH_DEPOSIT',
+        'staff',
+        person.id,
+        `${person.name}: ₹${b.counted} / ₹${expected}`,
+      );
+      return { expected, counted: b.counted, short, orders: open.length };
+    });
+  }
+
+  /** A delivery person's khata: COD taken, deposited, shortfalls. */
+  @Get('khata/:userId')
+  @Perm('cash', 'delivery', 'tracking')
+  async khata(@Me() ctx: Ctx, @Param('userId') userId: string) {
+    const id = parse(zs.id, userId);
+    if (CARRIERS.includes(ctx.role) && id !== ctx.userId)
+      throw new NotFoundException('Khata nahi mila');
+    await owned(this.db, 'user', ctx.tenantId, id);
+    const [rows, sum] = await Promise.all([
+      this.db.staffLedger.findMany({
+        where: { tenantId: ctx.tenantId, userId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      }),
+      this.db.staffLedger.aggregate({
+        where: { tenantId: ctx.tenantId, userId: id },
+        _sum: { amount: true },
+      }),
+    ]);
+    return { balance: r2(Number(sum._sum.amount ?? 0)), rows };
   }
 }

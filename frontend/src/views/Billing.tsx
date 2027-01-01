@@ -121,6 +121,20 @@ export function Pos({ table }: { table?: boolean }) {
   const [doctor, setDoctor] = useState("");
   const toast = useToast();
   const run = useRun();
+  const { data: held, reload: reloadHeld } = useData<any[]>("/shifts/held");
+  const { data: shift } = useData<any>("/shifts/current");
+
+  async function hold() {
+    const label = prompt("Kiska bill? (naam ya table)", party?.name ?? "");
+    if (!label) return;
+    if (await run(() => api("/shifts/held", { label, payload: { cart, partyId, discount, method } }), "Bill hold par")) setCart([]), setParty(""), setDiscount(""), reloadHeld();
+  }
+  async function resume(h: any) {
+    if (cart.length && !confirm("Abhi wala cart hata kar hold bill kholein?")) return;
+    setCart(h.payload.cart ?? []), setParty(h.payload.partyId ?? ""), setDiscount(h.payload.discount ?? ""), setMethod(h.payload.method ?? "CASH");
+    await api(`/shifts/held/${h.id}`, undefined, "DELETE").catch(() => null);
+    reloadHeld();
+  }
 
   const party = customers?.items.find((c: any) => c.id === partyId);
   const wholesale = party && ["WHOLESALE", "AGENCY"].includes(party.kind);
@@ -191,6 +205,7 @@ export function Pos({ table }: { table?: boolean }) {
 
   return (
     <div className="pos">
+      {shift?.required && !shift.shift && <p className="ribbon">Bill se pehle Galla screen par shift kholein.</p>}
       <Card title="Item chunein" actions={
         <Action kind="ghost" button="Custom item" title="Custom item / service" fields={[{ name: "name", label: "Naam", required: true }, { name: "qty", label: "Kitna", type: "number", required: true, def: 1, half: true }, { name: "price", label: "Daam ₹", type: "number", required: true, half: true }, { name: "taxRate", label: "GST %", type: "number", def: 0, half: true }]} submit={async (v) => setCart((c) => [...c, { key: `x${Date.now()}`, name: v.name, qty: v.qty, price: v.price, taxRate: v.taxRate ?? 0 }])} done="Cart mein juda" />
       }>
@@ -289,6 +304,15 @@ export function Pos({ table }: { table?: boolean }) {
         <p className="line"><span>GST</span><span>{inr(tax)}</span></p>
         <p className="line big"><span>Kul</span><b>{inr(total)}</b></p>
         <Btn busy={busy} disabled={!cart.length || cart.some((l) => !(l.qty > 0)) || (needRx && !patient.trim())} onClick={save} className="block">Bill banao</Btn>
+        <div className="row">
+          <Btn kind="ghost" disabled={!cart.length} onClick={hold}>Hold karo</Btn>
+          {!!held?.length && (
+            <select aria-label="Hold bill kholein" value="" onChange={(e) => { const h = held.find((x) => x.id === e.target.value); if (h) void resume(h); }}>
+              <option value="">Hold bill ({held.length})</option>
+              {held.map((h) => <option key={h.id} value={h.id}>{h.label} · {dateTime(h.createdAt)}</option>)}
+            </select>
+          )}
+        </div>
       </Card>
       {bill && <Bill id={bill} onClose={() => setBill(null)} onChange={reload} />}
     </div>

@@ -61,7 +61,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "tracking": return <service.Trips />;
     case "customers":
     case "suppliers": return <>{resource(module)}</>;
-    case "cash": return <><office.Cash modules={me.modules} /><office.Dues /></>;
+    case "cash": return <><office.MyShift /><office.Cash modules={me.modules} /><office.CarrierCash />{["OWNER", "MANAGER", "ACCOUNTANT"].includes(me.user.role) && <office.Shifts />}<office.Dues /></>;
     case "gst": return <office.Gst modules={me.modules} />;
     case "reports": return <office.Reports modules={me.modules} />;
     case "staff": return <office.Staff />;

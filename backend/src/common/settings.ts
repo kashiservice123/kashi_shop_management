@@ -34,6 +34,11 @@ export const settingsSchema = z.object({
   grnAutoApprove: z.boolean().default(true),
   /** goods may be received without a purchase order */
   grnWithoutPo: z.boolean().default(true),
+  /** shift start time (HH:MM); opening a shift 15+ minutes later marks the day late */
+  shiftStart: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullish(),
   /** delivery boy gets the order only after accepting it */
   requireAccept: z.boolean().default(false),
 });

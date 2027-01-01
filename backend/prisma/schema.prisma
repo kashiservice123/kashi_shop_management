@@ -1080,9 +1080,12 @@ model StaffLedger {
   reason    String
   refId     String?
   byName    String?
+  /// the counter shift that took this cash, if it was a deposit
+  shiftId   String?  @db.Uuid
   createdAt DateTime @default(now())
 
   @@index([tenantId, userId, createdAt])
+  @@index([shiftId])
 }
 
 /// daily milk / water-jar delivery for a customer

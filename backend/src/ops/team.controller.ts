@@ -309,7 +309,12 @@ export class TeamController {
         deliveries: deliveries.filter((d) => d.driverId === u.id).length,
         present: att.reduce(
           (a, m) =>
-            a + (m.status === 'PRESENT' ? 1 : m.status === 'HALF' ? 0.5 : 0),
+            a +
+            (['PRESENT', 'LATE'].includes(m.status)
+              ? 1
+              : m.status === 'HALF'
+                ? 0.5
+                : 0),
           0,
         ),
         hours: r2(att.reduce((a, m) => a + hours(m.checkIn, m.checkOut), 0)),

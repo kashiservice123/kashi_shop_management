@@ -16,7 +16,9 @@ export function Dues() {
   const { data, error, reload } = useData<any[]>(`/money/dues?type=${type}`);
   const [khata, setKhata] = useState<string | null>(null);
   const supplier = type === "SUPPLIER";
+  const { data: shop } = useData<any>("/account/shop");
   const rows = [...(data ?? [])].sort((a, b) => b.balance - a.balance);
+  const upi = (p: any) => (shop?.upiId ? `\nUPI se bharein: upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(shop.name)}&am=${p.balance}&cu=INR` : "");
   return (
     <>
       <Tabs tabs={[["CUSTOMER", "Lena hai (customer)"], ["SUPPLIER", "Dena hai (supplier)"]]} value={type} onChange={(v) => (setType(v), setKhata(null))} />
@@ -29,16 +31,18 @@ export function Dues() {
               { label: "Kul baki", money: true, tone: "warn", sum: (p) => Math.max(0, p.balance) },
               { label: "Advance jama", money: true, tone: "good", sum: (p) => Math.max(0, -p.balance) },
               { label: "Hisaab barabar", match: (p) => p.balance === 0 },
+              ...(supplier ? [] : [{ label: "30 din se purana", tone: "warn" as const, match: (p: any) => p.dueDays > 30 }, { label: "Limit paar", tone: "warn" as const, match: (p: any) => p.overLimit }]),
             ]}
             columns={[
               { key: "name", label: "Naam" }, { key: "phone", label: "Mobile" },
               { key: "balance", label: "Baki", num: true, render: (p: any) => <b className={p.balance > 0 ? "err" : ""}>{inr(p.balance)}</b> },
+              ...(supplier ? [] : [{ key: "dueDays", label: "Kitne din", num: true, render: (p: any) => (p.dueDays ? <span className={p.dueDays > 30 ? "err" : ""}>{p.dueDays} din</span> : "-") }]),
             ]}
             actions={(p: any) => (
               <>
                 <CollectButton party={p} balance={p.balance} supplier={supplier} reload={reload} />
                 <Btn kind="ghost" onClick={() => setKhata(p.id)}>Hisaab</Btn>
-                {!supplier && p.balance > 0 && p.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(p.phone, `Namaste ${p.name} ji, aapka ${inr(p.balance)} baki hai. Kripya jama karein.`)}>Yaad dilao</a>}
+                {!supplier && p.balance > 0 && p.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(p.phone, `Namaste ${p.name} ji, aapka ${inr(p.balance)} baki hai. Kripya jama karein.${upi(p)}`)}>Yaad dilao</a>}
               </>
             )}
           />
@@ -597,6 +601,98 @@ export function Approvals() {
           )}
         />
       )}
+    </Card>
+  );
+}
+
+const NOTE_VALUES = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+
+/** The cashier's own drawer: open with cash, close with a note-wise count. */
+export function MyShift() {
+  const { data, error, reload } = useData<any>("/shifts/current");
+  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  if (!data.shift)
+    return (
+      <Card title={data.required ? "Shift kholein (bill se pehle zaroori)" : "Shift kholein"}>
+        <Form label="Shift kholo" submit={async (v) => (await run(() => api("/shifts/open", v), "Shift khul gayi")) && reload()} fields={[
+          { name: "openingCash", label: "Galle mein abhi cash ₹", type: "number", required: true, half: true },
+          { name: "counter", label: "Counter", def: "Counter 1", half: true },
+          { name: "note", label: "Pichhli shift se farq ho to wajah" },
+        ]} />
+      </Card>
+    );
+  const counted = Object.entries(counts).reduce((t, [n, c]) => t + Number(n) * (Number(c) || 0), 0);
+  const diff = counted - data.expected;
+  return (
+    <Card title={`Meri shift: ${data.shift.counter}`}>
+      <div className="stats">
+        <Stat label="Shuru mein" value={inr(data.opening)} />
+        <Stat label="Cash bikri" value={inr(data.cashIn)} tone="good" />
+        <Stat label="COD jama" value={inr(data.cod)} />
+        <Stat label="Wapas diya" value={inr(data.cashOut)} />
+        <Stat label="UPI / card" value={inr(data.upi + data.card)} />
+        <Stat label="Galle mein hona chahiye" value={inr(data.expected)} tone="warn" />
+      </div>
+      <fieldset className="perms">
+        <legend>Note ginein</legend>
+        {NOTE_VALUES.map((n) => (
+          <label key={n}>₹{n} × <input type="number" min={0} value={counts[n] ?? ""} onChange={(e) => setCounts({ ...counts, [n]: e.target.value })} aria-label={`${n} ke note`} style={{ width: 70 }} /></label>
+        ))}
+      </fieldset>
+      <p className="line big"><span>Gina</span><b>{inr(counted)}</b></p>
+      <p className={`line ${Math.abs(diff) > 0 ? "err" : ""}`}><span>Farq</span><b>{inr(diff)}</b></p>
+      <label className="field"><span>Farq ki wajah</span><input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <Btn onClick={async () => (await run(() => api("/shifts/close", { notes: Object.fromEntries(Object.entries(counts).filter(([, c]) => Number(c) > 0).map(([n, c]) => [n, Number(c)])), reason: reason || undefined }), "Shift band ho gayi")) && (setCounts({}), setReason(""), reload())}>Shift band karo</Btn>
+    </Card>
+  );
+}
+
+/** Day close review for the owner: every shift's count against the system. */
+export function Shifts() {
+  const { data, error, reload } = useData<any[]>("/shifts");
+  return (
+    <Card title="Sab shift">
+      {!data ? <Loading error={error} /> : (
+        <DataView name="shifts" rows={data} reload={reload} status={(s) => s.status} empty="Abhi koi shift nahi"
+          totals={[{ label: "Farq wali", tone: "warn", match: (s) => s.status === "CLOSED" && Number(s.diff) !== 0 }]}
+          filters={[{ label: "Cashier", get: (s) => s.userName }, { label: "Counter", get: (s) => s.counter }]}
+          columns={[
+            { key: "openedAt", label: "Khuli", render: (s: any) => dateTime(s.openedAt) },
+            { key: "userName", label: "Cashier" },
+            { key: "counter", label: "Counter" },
+            { key: "expected", label: "Hona", num: true, render: (s: any) => inr(s.expected) },
+            { key: "counted", label: "Gina", num: true, render: (s: any) => (s.status === "CLOSED" ? inr(s.counted) : "-") },
+            { key: "diff", label: "Farq", num: true, render: (s: any) => (s.status === "CLOSED" ? <span className={Number(s.diff) ? "err" : ""}>{inr(s.diff)}</span> : "-") },
+            { key: "reason", label: "Wajah" },
+          ]}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** Cash with the delivery boys and drivers, deposited order by order or all at once. */
+export function CarrierCash() {
+  const { data, error, reload } = useData<any[]>("/delivery/cash");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return null;
+  return (
+    <Card title="Delivery boy / driver ka cash">
+      <ul className="list">
+        {data.map((p) => (
+          <li key={p.id}>
+            <b>{p.name}</b> <Tag>{p.role}</Tag> haath mein {inr(p.inHand)} · khata {inr(p.khata)}
+            {p.inHand > 0 && (
+              <Action kind="soft" button="Jama lo" title={`${p.name}: ${p.orders.length} order, hona ${inr(p.inHand)}`} fields={[{ name: "counted", label: "Kitna cash mila ₹", type: "number", required: true, def: p.inHand }, { name: "note", label: "Note" }]} submit={(v) => api("/delivery/settle", { ...v, userId: p.id }).then(reload)} done="Jama ho gaya" />
+            )}
+            {p.orders.map((o: any) => <small key={o.id}>{o.number}: {inr(o.cashCollected)} <button type="button" className="link" onClick={async () => (await run(() => api(`/delivery/${o.id}/deposit`, {}), "Jama")) && reload()}>jama</button></small>)}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

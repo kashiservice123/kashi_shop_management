@@ -470,4 +470,83 @@ describe('KSM role flows', () => {
       );
     });
   });
+
+  describe('Staff / Cashier', () => {
+    const setup = async () => {
+      const { owner, id } = await h.shop('Kirana Store');
+      const p = await ok(owner.post('/r/products', { name: 'Chai patti', sku: 'CP1', sellingPrice: 100, costPrice: 80 }));
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 100 }));
+      const cashier = await h.staff(owner, 'CASHIER');
+      return { owner, id, p, cashier: cashier.api, cashierId: cashier.id };
+    };
+
+    it('needs an open shift when the owner says so, and marks late arrival', async () => {
+      const { owner, p, cashier } = await setup();
+      await ok(owner.patch('/account/rules', { requireShift: true, shiftStart: '00:00' }));
+      await fails(cashier.post('/sales', { lines: [{ productId: p.id, qty: 1 }] }), 400, /shift kholein/);
+      const s = await ok(cashier.post('/shifts/open', { openingCash: 1000 }));
+      // 00:00 start: anything after 00:15 IST is late
+      const ist = new Date(Date.now() + 19_800_000);
+      if (ist.getUTCHours() > 0 || ist.getUTCMinutes() > 15) expect(s.late).toBe(true);
+      await fails(cashier.post('/shifts/open', { openingCash: 1000 }), 400, /pehle se/);
+      // one counter, one cashier
+      const other = await h.staff(owner, 'CASHIER');
+      await fails(other.api.post('/shifts/open', { openingCash: 0 }), 400, /khuli hai/);
+      await ok(other.api.post('/shifts/open', { openingCash: 0, counter: 'Counter 2' }));
+      const sale = await ok(cashier.post('/sales', { lines: [{ productId: p.id, qty: 2 }] }));
+      expect(sale.shiftId).toBe(s.id);
+    });
+
+    it('closes a shift against opening + cash sales - refunds, with a reason for a gap', async () => {
+      const { owner, p, cashier } = await setup();
+      await ok(cashier.post('/shifts/open', { openingCash: 500 }));
+      const a = await ok(cashier.post('/sales', { lines: [{ productId: p.id, qty: 3 }] }));
+      await ok(cashier.post('/sales', { lines: [{ productId: p.id, qty: 1 }], method: 'UPI' }));
+      await ok(cashier.post(`/sales/${a.id}/return`, { lines: [{ lineId: a.lines[0].id, qty: 1 }] }));
+      const cur = await ok(cashier.get('/shifts/current'));
+      expect(cur).toMatchObject({ opening: 500, cashIn: 300, cashOut: 100, upi: 100, expected: 700 });
+      await fails(cashier.post('/shifts/close', { notes: { '500': 1, '100': 1 } }), 400, /wajah/i);
+      const closed = await ok(cashier.post('/shifts/close', { notes: { '500': 1, '100': 2 } }));
+      expect(closed).toMatchObject({ counted: 700, diff: 0 });
+      // the next shift on the counter starts from 700 or says why not
+      await fails(cashier.post('/shifts/open', { openingCash: 0 }), 400, /700/);
+      await ok(cashier.post('/shifts/open', { openingCash: 0, note: 'owner ne cash le liya' }));
+      const list = await ok<any[]>(owner.get('/shifts'));
+      expect(list.length).toBe(2);
+    });
+
+    it('holds a bill without touching stock and lets any cashier pick it up', async () => {
+      const { owner, p, cashier } = await setup();
+      const held = await ok(cashier.post('/shifts/held', { label: 'Sharma ji', payload: { cart: [{ productId: p.id, qty: 5 }] } }));
+      const stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(100);
+      const list = await ok<any[]>(owner.get('/shifts/held'));
+      expect(list.map((x) => x.id)).toContain(held.id);
+      await ok(owner.del(`/shifts/held/${held.id}`));
+      expect((await ok<any[]>(cashier.get('/shifts/held'))).length).toBe(0);
+    });
+
+    it('takes a delivery boy\'s COD at the counter and puts a shortfall on their khata', async () => {
+      const { owner, p, cashier } = await setup();
+      const boy = await h.staff(owner, 'DRIVER');
+      const c = await ok(owner.post('/r/customers', { name: 'Gupta', phone: '9111111111' }));
+      const shift = await ok(cashier.post('/shifts/open', { openingCash: 0 }));
+      expect(shift.id).toBeTruthy();
+      const sale = await ok(owner.post('/sales', { partyId: c.id, lines: [{ productId: p.id, qty: 5 }], method: 'CREDIT', delivery: { address: 'Lanka', driverId: boy.id } }));
+      const d = (await ok<any[]>(owner.get('/delivery'))).find((x) => x.saleId === sale.id);
+      await ok(boy.api.post(`/delivery/${d.id}/status`, { status: 'ON_WAY' }));
+      await ok(boy.api.post(`/delivery/${d.id}/status`, { status: 'DELIVERED', otp: d.otp }));
+      let hand = (await ok<any[]>(cashier.get('/delivery/cash'))).find((x) => x.id === boy.id);
+      expect(hand).toMatchObject({ inHand: 500, khata: 500 });
+      const dep = await ok(cashier.post(`/delivery/${d.id}/deposit`, { amount: 450 }));
+      expect(dep.short).toBe(50);
+      hand = (await ok<any[]>(cashier.get('/delivery/cash'))).find((x) => x.id === boy.id);
+      expect(hand).toMatchObject({ inHand: 0, khata: 50 });
+      expect((await ok(cashier.get('/shifts/current'))).cod).toBe(450);
+      await fails(cashier.post(`/delivery/${d.id}/deposit`, {}), 400, /jama ho chuka/);
+      const k = await ok(boy.api.get(`/delivery/khata/${boy.id}`));
+      expect(k.balance).toBe(50);
+      await fails(boy.api.get(`/delivery/khata/${(await ok(owner.get('/auth/me'))).user.id}`), 404);
+    });
+  });
 });
