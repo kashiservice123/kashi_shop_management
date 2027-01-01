@@ -1916,4 +1916,55 @@ describe('KSM role flows', () => {
       );
     });
   });
+  describe('Dashboard numbers', () => {
+    it("adds up today's bills, profit, top items and categories, leaving out cancelled bills", async () => {
+      const { owner } = await h.shop();
+      const a = await ok(
+        owner.post('/r/products', {
+          name: 'Chai patti',
+          sku: 'CP',
+          sellingPrice: 100,
+          costPrice: 60,
+          category: 'Chai',
+        }),
+      );
+      const b = await ok(
+        owner.post('/r/products', {
+          name: 'Cheeni',
+          sku: 'CH',
+          sellingPrice: 50,
+          costPrice: 40,
+          category: 'Kirana',
+        }),
+      );
+      for (const p of [a, b])
+        await ok(owner.post('/inventory/in', { productId: p.id, qty: 50 }));
+      await ok(
+        owner.post('/sales', {
+          lines: [
+            { productId: a.id, qty: 2 },
+            { productId: b.id, qty: 1 },
+          ],
+        }),
+      );
+      await ok(owner.post('/sales', { lines: [{ productId: a.id, qty: 1 }] }));
+      const gone = await ok(
+        owner.post('/sales', { lines: [{ productId: b.id, qty: 5 }] }),
+      );
+      await ok(
+        owner.post(`/sales/${gone.id}/cancel`, { reason: 'galat bill' }),
+      );
+      const d = await ok(owner.get('/reports/dashboard'));
+      expect(d.today).toMatchObject({ sales: 350, bills: 2, profit: 130 });
+      expect(d.trend).toHaveLength(14);
+      expect(d.trend[13].sales).toBe(350);
+      expect(d.top[0]).toEqual({ name: 'Chai patti', amount: 300 });
+      expect(d.categories).toEqual(
+        expect.arrayContaining([
+          { name: 'Chai', amount: 300 },
+          { name: 'Kirana', amount: 50 },
+        ]),
+      );
+    });
+  });
 });

@@ -265,9 +265,10 @@ export function Form({ fields, initial, submit, label = "Save karein" }: { field
 }
 
 /** Button that opens a form in a dialog and closes it when the action succeeds. */
-export function Action({ button, title, fields, initial, submit, done, kind, icon }: { button: ReactNode; title: string; fields: Field[]; initial?: Record<string, any>; submit: (v: any) => Promise<unknown>; done?: string; kind?: "primary" | "ghost" | "danger" | "soft"; icon?: ReactNode }) {
+/** A button that opens a small form; `done` may depend on the result (e.g. "arzi bheji" vs "ho gaya"). */
+export function Action({ button, title, fields, initial, submit, done, kind, icon }: { button: ReactNode; title: string; fields: Field[]; initial?: Record<string, any>; submit: (v: any) => Promise<unknown>; done?: string | ((result: any) => string); kind?: "primary" | "ghost" | "danger" | "soft"; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const run = useRun();
+  const toast = useToast();
   return (
     <>
       <Btn kind={kind} onClick={() => setOpen(true)}>
@@ -276,7 +277,15 @@ export function Action({ button, title, fields, initial, submit, done, kind, ico
       </Btn>
       {open && (
         <Modal title={title} onClose={() => setOpen(false)}>
-          <Form fields={fields} initial={initial} submit={async (v) => (await run(() => submit(v), done ?? "Ho gaya")) && setOpen(false)} />
+          <Form fields={fields} initial={initial} submit={async (v) => {
+            try {
+              const r = await submit(v);
+              toast(typeof done === "function" ? done(r) : (done ?? "Ho gaya"));
+              setOpen(false);
+            } catch (e: any) {
+              toast(e.message, true);
+            }
+          }} />
         </Modal>
       )}
     </>

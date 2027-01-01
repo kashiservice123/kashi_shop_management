@@ -313,6 +313,7 @@ model Sale {
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
+  @@index([tenantId, partyId])
 }
 
 model SaleLine {
@@ -356,6 +357,7 @@ model Payment {
   createdAt DateTime @default(now())
 
   @@index([tenantId, createdAt])
+  @@index([tenantId, partyId])
 }
 
 model SaleReturn {
@@ -854,6 +856,7 @@ model Master {
   deletedAt DateTime?
 
   @@index([tenantId, createdAt])
+  @@index([tenantId, kind])
 }
 
 model SiteSetting {

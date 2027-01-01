@@ -15,7 +15,6 @@ const LEGAL: Record<string, string> = { drugLicence: "Drug licence", fssai: "FSS
 export function Bill({ id, onClose, onChange }: { id: string; onClose: () => void; onChange?: () => void }) {
   const { data: s, error, reload } = useData<any>(`/sales/${id}`);
   const run = useRun();
-  const toast = useToast();
   if (!s) return <Modal title="Bill" onClose={onClose}><Loading error={error} /></Modal>;
   const due = Number(s.total) - Number(s.returned) - Number(s.paid);
   const text = `${s.shop.name}\nBill ${s.number} ₹${s.total}${due > 0 ? `\nBaki ₹${due}` : ""}\nDhanyavaad!`;
@@ -88,11 +87,12 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
         {s.status !== "CANCELLED" && (
           <Action kind="danger" button="Cancel bill" title={`${s.number} cancel karein? Stock wapas jud jayega.`}
             fields={[{ name: "reason", label: "Cancel ki wajah", type: "suggest", from: "/r/masters?kind=CANCEL_REASON&limit=500", required: true }]}
+            done={(r) => (r?.pending ? "Cancel ki arzi malik / manager ko bhej di" : "Bill cancel")}
             submit={async (v) => {
               const r = await api(`/sales/${id}/cancel`, { reason: v.reason });
-              toast(r?.pending ? "Cancel ki arzi malik / manager ko bhej di" : "Bill cancel");
               reload();
               onChange?.();
+              return r;
             }}
           />
         )}

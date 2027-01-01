@@ -44,7 +44,9 @@ import { ResourcesModule } from './resources/resources';
     CommsModule,
     ResourcesModule,
     ScheduleModule.forRoot(),
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 600 }]),
+    ThrottlerModule.forRoot([
+      { ttl: 60_000, limit: Number(process.env.THROTTLE_PER_MIN) || 600 },
+    ]),
   ],
   controllers: [
     AuthController,
