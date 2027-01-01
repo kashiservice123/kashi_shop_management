@@ -3,7 +3,7 @@
  * Shown the first time someone opens the screen, and again from the "?" button.
  */
 export const SCREEN_HELP: Record<string, { what: string; steps: string[] }> = {
-  home: { what: "Aaj ki bikri, paisa aur kaam ek nazar mein.", steps: ["Upar ke dabbe dabayein to wahi list khulti hai", "“Shuru karein” card ke kaam poore karein", "Laal number wali cheez pehle dekhein"] },
+  home: { what: "Aaj ki bikri, paisa aur kaam ek nazar mein.", steps: ["Upar ke dabbe dabayein to wahi list khulti hai", "“Setup” card ke kaam ek ek karke poore karein", "Laal number wali cheez pehle dekhein"] },
   pos: { what: "Counter par bill banane ki jagah.", steps: ["Saman ka naam likhein ya barcode scan karein", "Customer chunein (udhaar ya points ke liye)", "Paisa kaise mila chunein, phir “Bill banao”"] },
   bills: { what: "Sab bill aur quotation ek jagah.", steps: ["Bill kholkar print, WhatsApp ya payment link bhejein", "Galat bill ho to wajah likhkar cancel karein", "Neeche quotation ko ek dabane mein bill banayein"] },
   returns: { what: "Grahak ka wapas kiya saman.", steps: ["Bill dhundhein aur kholein", "Item aur matra chunein", "Paisa cash, UPI ya khate mein lautayein"] },
