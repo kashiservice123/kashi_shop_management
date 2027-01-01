@@ -298,3 +298,4 @@ summary { cursor: pointer; font-weight: 600; }
 .image-drop > svg { color: var(--mut); flex: none; }
 .image-drop > div { display: grid; gap: 4px; }
 .image-drop small { color: var(--mut); }
+.bill .gst-table { width: 100%; font-size: 12px; margin: 6px 0; border-collapse: collapse; } .bill .gst-table th { text-align: left; font-weight: 600; color: var(--mut); border-bottom: 1px solid var(--line); padding: 3px 0; } .bill .gst-table td { padding: 3px 0; }

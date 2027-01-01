@@ -28,6 +28,8 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
         {Object.keys(s.shop.legal ?? {}).length > 0 && <p>{Object.entries(s.shop.legal).map(([k, v]) => `${LEGAL[k] ?? k}: ${v}`).join(" · ")}</p>}
         <p>{[s.shop.address, s.shop.phone, s.shop.gstin && `GSTIN ${s.shop.gstin}`].filter(Boolean).join(" · ")}</p>
         <p>{dateTime(s.createdAt)} · {s.party?.name ?? "Walk-in"} <Tag>{s.status}</Tag>{s.printCount > 0 && <b> · DUPLICATE</b>}</p>
+        {s.gst?.buyer && (s.gst.buyer.gstin || s.gst.buyer.address) && <p>Grahak: {[s.gst.buyer.gstin && `GSTIN ${s.gst.buyer.gstin}`, s.gst.buyer.state, s.gst.buyer.address].filter(Boolean).join(" · ")}</p>}
+        {s.dueDate && due > 0 && s.status !== "CANCELLED" && <p>Paisa dene ki tareekh: <b>{date(s.dueDate)}</b></p>}
         {s.cancelReason && <p className="err">Cancel: {s.cancelReason}</p>}
         {(s.servedByName || s.agentName) && <p>{[s.servedByName && `Sewa: ${s.servedByName}`, s.agentName && `Agent: ${s.agentName}`].filter(Boolean).join(" · ")}</p>}
         <table>
@@ -38,6 +40,7 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
                   {l.name}
                   <small>
                     {Number(l.quantity)} × {inr(l.unitPrice)} · GST {Number(l.taxRate)}%
+                    {s.gst?.hsn?.[l.id] && ` · HSN ${s.gst.hsn[l.id]}`}
                     {Number(l.freeQty) > 0 && ` · ${Number(l.freeQty)} free`}
                     {l.batchNo && ` · batch ${l.batchNo}`}
                     {l.serial && ` · SN ${l.serial}`}
@@ -51,6 +54,16 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
           </tbody>
         </table>
         {Number(s.discount) > 0 && <p className="line"><span>Discount</span><span>−{inr(s.discount)}</span></p>}
+        {s.gst?.rows?.length > 0 && (
+          <table className="gst-table">
+            <thead><tr><th>GST</th><th className="num">Taxable</th>{s.gst.interState ? <th className="num">IGST</th> : <><th className="num">CGST</th><th className="num">SGST</th></>}</tr></thead>
+            <tbody>
+              {s.gst.rows.map((r: any) => (
+                <tr key={r.rate}><td>{r.rate}%</td><td className="num">{inr(r.taxable)}</td>{s.gst.interState ? <td className="num">{inr(r.igst)}</td> : <><td className="num">{inr(r.cgst)}</td><td className="num">{inr(r.sgst)}</td></>}</tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         <p className="line big"><span>Kul</span><b>{inr(s.total)}</b></p>
         <p className="line"><span>Mila</span><span>{inr(s.paid)}</span></p>
         {s.payments?.filter((p: any) => p.direction === "IN").length > 1 && <p className="hint">{s.payments.filter((p: any) => p.direction === "IN").map((p: any) => `${p.method} ${inr(p.amount)}`).join(" + ")}</p>}

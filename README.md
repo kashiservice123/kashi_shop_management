@@ -10,6 +10,7 @@ Roles: Super Admin, Support, Owner, Manager, Cashier, Accountant, Godam keeper, 
 
 - [Login aur keys](docs/CREDENTIALS.md): har role ka demo login, kaun si key kahan bharni hai
 - [Har role ki guide](docs/ROLES.md): har role ki screens aur kis button se kahan pahunchte hain
+- [Pro plan: alag database](docs/DEDICATED.md): bade grahak ke liye apna server aur database
 - [Saari API](docs/API.md): method, kaam, kaun chala sakta hai aur kul ginti; Swagger: `http://localhost:4600/api/docs`
 
 ## Chalane ke liye (local)
@@ -75,6 +76,10 @@ docker compose up -d --build           # web app: port 3600
 
 Supabase use karna ho to `docker-compose.yml` se `db` service hata dein aur `backend/.env` mein Supabase ke URL rakhein.
 HTTPS ke liye port 3600 ke aage Caddy/nginx lagayein (custom domain ke liye wildcard ya on-demand TLS).
+
+## Prisma version
+
+Prisma `6.19` par hai (jo abhi bhi support mein hai). Prisma 7 mein bhi wahi `effect` library aati hai jismein security kami hai, aur Prisma 8 ek naya ORM hai jiske liye poora data layer dobara likhna padega. Isliye `backend/package.json` ke `overrides` mein `deepmerge-ts` aur `effect` ke theek versions lagaye gaye hain; `npm audit` 0 dikhata hai.
 
 ## Test
 

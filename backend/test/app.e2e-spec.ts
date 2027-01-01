@@ -838,6 +838,42 @@ describe('KSM API', () => {
     const gst = await ok(owner.get('/reports/gst'));
     expect(gst).toMatchObject({ igst: 12, cgst: 0, b2c: 100 });
     expect(gst.hsn[0]).toMatchObject({ hsn: '3004', taxable: 100 });
+    // the printed bill shows the same split, with HSN and the buyer's state
+    const sale = (await ok(owner.get('/sales?limit=1'))).items[0];
+    const printed = await ok(owner.get(`/sales/${sale.id}`));
+    expect(printed.gst).toMatchObject({
+      interState: true,
+      taxable: 100,
+      tax: 12,
+    });
+    expect(printed.gst.rows[0]).toMatchObject({ rate: 12, igst: 12, cgst: 0 });
+    expect(Object.values(printed.gst.hsn)).toEqual(['3004']);
+    expect(printed.gst.buyer).toMatchObject({ state: 'Bihar' });
+  });
+
+  it('starts every trade with its own lists, and Other with everything open', async () => {
+    for (const [type, category, unit] of [
+      ['Automobile Spare Parts', 'Brake', 'set'],
+      ['Sports Shop', 'Cricket', 'pcs'],
+      ['Bartan / Utensils Shop', 'Cooker', 'set'],
+      ['Gents Wear Shop', 'Kurta', 'jodi'],
+      ['Churan & Namkeen Shop', 'Churan', 'packet'],
+    ]) {
+      const owner = api(await shop(type));
+      const cats = await ok(owner.get('/r/masters?kind=CATEGORY&limit=100'));
+      const units = await ok(owner.get('/r/masters?kind=UNIT&limit=100'));
+      const names = (x: any) => (x.items ?? x).map((m: any) => m.name);
+      expect(names(cats)).toContain(category);
+      expect(names(units)).toContain(unit);
+    }
+    // a trade outside the list keeps its own name and gets every module to set up itself
+    const other = api(await shop('Meri Apni Dukaan'));
+    const me = await ok(other.get('/auth/me'));
+    const kirana = await ok(api(await shop('Kirana Store')).get('/auth/me'));
+    expect(me.modules.length).toBeGreaterThan(kirana.modules.length);
+    expect(me.modules).toEqual(
+      expect.arrayContaining(['rent', 'jobs', 'kitchen']),
+    );
   });
 
   it('keeps mail secrets hidden and resets a password once', async () => {
