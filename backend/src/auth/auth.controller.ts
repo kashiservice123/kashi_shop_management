@@ -31,6 +31,7 @@ const LOCK_AFTER = 5;
 const LOCK_MINUTES = 15;
 import { findBusinessType } from '../catalog/business-types';
 import { brandIdForHost } from '../admin/brands.controller';
+import { seedMasters } from '../common/masters';
 
 const password = z.string().min(8, 'password kam se kam 8 akshar').max(100);
 const register = z.object({
@@ -100,6 +101,7 @@ export class AuthController {
           modules: modulesFor(b.businessType, group),
         },
       });
+      await seedMasters(tx, tenant.id, b.businessType);
       const branch = await tx.branch.create({
         data: {
           tenantId: tenant.id,

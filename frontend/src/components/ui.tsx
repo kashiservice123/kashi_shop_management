@@ -165,7 +165,7 @@ export type Field = {
 
 export function useOptions(path?: string) {
   const { data } = useData<any>(path ?? null);
-  const list: any[] = Array.isArray(data) ? data : (data?.items ?? []);
+  const list: any[] = (Array.isArray(data) ? data : (data?.items ?? [])).filter((x: any) => x.active !== false);
   return list.map((x) => ({ value: x.id as string, label: [x.name, x.phone ?? x.sku].filter(Boolean).join(" · ") }));
 }
 

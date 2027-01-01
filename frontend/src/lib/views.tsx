@@ -33,6 +33,14 @@ const partyView = (resource: string, title: string, one: string): ResourceView =
 });
 
 /** Product form changes with the trade: medical asks for batch, mobile for serial, jewellery for purity. */
+/** The shop's own dropdown lists; anything typed once into a form is added here by itself. */
+const MASTER_KINDS = [
+  { value: "CATEGORY", label: "Category" }, { value: "UNIT", label: "Unit" }, { value: "BRAND", label: "Brand / company" },
+  { value: "EXPENSE", label: "Kharcha ki kism" }, { value: "ROUTE", label: "Route / area" }, { value: "RETURN_REASON", label: "Return ki wajah" },
+  { value: "CANCEL_REASON", label: "Bill cancel ki wajah" }, { value: "DAMAGE_REASON", label: "Kharab maal ki wajah" },
+  { value: "REJECT_REASON", label: "Delivery na hone ki wajah" }, { value: "VEHICLE_TYPE", label: "Gaadi ki kism" },
+];
+
 export function productFields(businessType: string): Field[] {
   const t = businessType.toLowerCase();
   const tracking = /medical|pharma|pesticide|fertili|seed|food|dairy|bakery/.test(t) ? "BATCH" : /mobile|laptop|computer|tv|appliance|showroom/.test(t) ? "SERIAL" : /garment|saree|boutique|readymade|footwear|lingerie|clothing/.test(t) ? "VARIANT" : /jewel|vegetable|fruit|meat|chicken|fish|grain|mandi|sweet/.test(t) ? "WEIGHT" : /tiles|marble|plywood|timber|glass|cloth|steel/.test(t) ? "MEASURE" : /repair|service|garage/.test(t) ? "SERVICE" : "QUANTITY";
@@ -40,8 +48,8 @@ export function productFields(businessType: string): Field[] {
   if (tracking === "VARIANT") extra.push(f("size", "Size"), f("color", "Colour"));
   if (/jewel/.test(t)) extra.push(f("purity", "Shuddhata (22K...)"), f("makingPercent", "Making %", "number"));
   return [
-    f("name", "Item ka naam", "text", { required: true }), f("sku", "SKU / code", "text", { required: true }), f("barcode", "Barcode"), f("category", "Category"),
-    f("unit", "Unit (pcs, kg, box...)", "text", { def: "pcs" }), f("tracking", "Stock kaise ginein", "select", { def: tracking, options: ["QUANTITY", "BATCH", "SERIAL", "VARIANT", "WEIGHT", "MEASURE", "SERVICE"] }),
+    f("name", "Item ka naam", "text", { required: true }), f("sku", "SKU / code", "text", { required: true }), f("barcode", "Barcode"), f("category", "Category", "suggest", { from: "/r/masters?kind=CATEGORY&limit=500" }),
+    f("unit", "Unit (pcs, kg, box...)", "suggest", { def: "pcs", from: "/r/masters?kind=UNIT&limit=500" }), f("tracking", "Stock kaise ginein", "select", { def: tracking, options: ["QUANTITY", "BATCH", "SERIAL", "VARIANT", "WEIGHT", "MEASURE", "SERVICE"] }),
     f("condition", "Naya / purana", "select", { def: "NEW", options: ["NEW", "USED", "REFURBISHED"] }), ...extra,
     f("costPrice", "Kharid daam ₹", "number"), f("sellingPrice", "Bikri daam ₹", "number"), f("wholesalePrice", "Thok daam ₹", "number"), f("mrp", "MRP ₹", "number"), f("minPrice", "Kam se kam daam ₹", "number"), f("weightKg", "Vajan (kg, gaadi load ke liye)", "number"),
     f("taxRate", "GST %", "number"), f("hsn", "HSN"), f("reorderAt", "Kam stock alert", "number"), f("rack", "Rack"),
@@ -53,15 +61,15 @@ export function productFields(businessType: string): Field[] {
 const TRADES: [RegExp, Field[]][] = [
   [/medical|pharma|surgical|veterinary|healthcare/, [f("attr_salt", "Salt / composition"), f("attr_manufacturer", "Company"), f("attr_schedule", "Schedule", "select", { options: ["OTC", "H", "H1", "X"] }), f("attr_rxRequired", "Parcha zaroori?", "select", { options: ["Nahi", "Haan"] }), f("attr_form", "Roop (tablet, syrup...)"), f("attr_storage", "Kaise rakhein")]],
   [/fertili|pesticide|seed|agricultur|feed/, [f("attr_technical", "Technical naam"), f("attr_manufacturer", "Company"), f("attr_crop", "Kis fasal ke liye"), f("attr_licence", "Licence / lot no.")]],
-  [/mobile|laptop|computer|tv\b|electronic|appliance|electrical/, [f("attr_brand", "Brand"), f("attr_model", "Model"), f("attr_specs", "RAM / storage / watt")]],
-  [/garment|saree|boutique|readymade|footwear|lingerie|clothing/, [f("attr_brand", "Brand"), f("attr_fabric", "Kapda / material"), f("attr_design", "Design"), f("attr_gender", "Kiske liye", "select", { options: ["Men", "Women", "Kids", "Unisex"] })]],
+  [/mobile|laptop|computer|tv\b|electronic|appliance|electrical/, [f("attr_brand", "Brand", "suggest", { from: "/r/masters?kind=BRAND&limit=500" }), f("attr_model", "Model"), f("attr_specs", "RAM / storage / watt")]],
+  [/garment|saree|boutique|readymade|footwear|lingerie|clothing/, [f("attr_brand", "Brand", "suggest", { from: "/r/masters?kind=BRAND&limit=500" }), f("attr_fabric", "Kapda / material"), f("attr_design", "Design"), f("attr_gender", "Kiske liye", "select", { options: ["Men", "Women", "Kids", "Unisex"] })]],
   [/jewel/, [f("attr_huid", "Hallmark (HUID)"), f("attr_grossWeight", "Gross weight (g)"), f("attr_stoneWeight", "Stone weight (g)")]],
-  [/automobile|bike|car\b|car |tyre|battery|tractor|truck|garage|lubricant/, [f("attr_brand", "Brand"), f("attr_partNo", "Part number"), f("attr_vehicle", "Kis gaadi mein lagega")]],
-  [/kirana|grocery|food|bakery|sweet|dairy|milk|cake|restaurant|cafe|hotel|ice cream|juice|tea|meat|chicken|fish|super|mart/, [f("attr_brand", "Brand"), f("attr_vegType", "Veg / non-veg", "select", { options: ["Veg", "Non-veg"] }), f("attr_shelfDays", "Kitne din chalta hai")]],
-  [/hardware|paint|cement|steel|iron|tile|marble|plywood|timber|glass|sanitary|plumbing|building/, [f("attr_brand", "Brand"), f("attr_material", "Material"), f("attr_grade", "Grade / finish")]],
+  [/automobile|bike|car\b|car |tyre|battery|tractor|truck|garage|lubricant/, [f("attr_brand", "Brand", "suggest", { from: "/r/masters?kind=BRAND&limit=500" }), f("attr_partNo", "Part number"), f("attr_vehicle", "Kis gaadi mein lagega")]],
+  [/kirana|grocery|food|bakery|sweet|dairy|milk|cake|restaurant|cafe|hotel|ice cream|juice|tea|meat|chicken|fish|super|mart/, [f("attr_brand", "Brand", "suggest", { from: "/r/masters?kind=BRAND&limit=500" }), f("attr_vegType", "Veg / non-veg", "select", { options: ["Veg", "Non-veg"] }), f("attr_shelfDays", "Kitne din chalta hai")]],
+  [/hardware|paint|cement|steel|iron|tile|marble|plywood|timber|glass|sanitary|plumbing|building/, [f("attr_brand", "Brand", "suggest", { from: "/r/masters?kind=BRAND&limit=500" }), f("attr_material", "Material"), f("attr_grade", "Grade / finish")]],
   [/book|stationery/, [f("attr_author", "Lekhak"), f("attr_publisher", "Publisher"), f("attr_isbn", "ISBN")]],
 ];
-export const tradeFields = (businessType: string) => TRADES.find(([re]) => re.test(businessType.toLowerCase()))?.[1] ?? [f("attr_brand", "Brand"), f("attr_manufacturer", "Company")];
+export const tradeFields = (businessType: string) => TRADES.find(([re]) => re.test(businessType.toLowerCase()))?.[1] ?? [f("attr_brand", "Brand", "suggest", { from: "/r/masters?kind=BRAND&limit=500" }), f("attr_manufacturer", "Company")];
 
 const packAttributes = (v: Record<string, any>) => {
   const out: Record<string, any> = { attributes: {} };
@@ -156,12 +164,12 @@ export function resourceViews(businessType: string): Record<string, ResourceView
     },
     vehicles: {
       resource: "vehicles", title: "Gaadi", one: "Gaadi",
-      fields: [f("number", "Gaadi number", "text", { required: true }), f("name", "Naam / model"), f("status", "Status", "select", { options: ["ACTIVE", "REPAIR", "OFF"], def: "ACTIVE" }), f("insuranceUntil", "Insurance tak", "date"), f("pucUntil", "PUC tak", "date"), f("capacityKg", "Kitna vajan (kg)", "number"), f("serviceAt", "Agli service", "date")],
+      fields: [f("number", "Gaadi number", "text", { required: true }), f("name", "Naam / model", "suggest", { from: "/r/masters?kind=VEHICLE_TYPE&limit=500" }), f("status", "Status", "select", { options: ["ACTIVE", "REPAIR", "OFF"], def: "ACTIVE" }), f("insuranceUntil", "Insurance tak", "date"), f("pucUntil", "PUC tak", "date"), f("capacityKg", "Kitna vajan (kg)", "number"), f("serviceAt", "Agli service", "date")],
       columns: [{ key: "number", label: "Number" }, { key: "name", label: "Model" }, day("insuranceUntil", "Insurance"), day("pucUntil", "PUC"), { key: "capacityKg", label: "Kg", num: true }, tag("status", "Status")],
     },
     masters: {
       resource: "masters", title: "Master list", one: "Naam",
-      fields: [f("kind", "Kis list mein", "select", { options: ["CATEGORY", "UNIT", "EXPENSE", "ROUTE"], required: true }), f("name", "Naam", "text", { required: true }), f("active", "Chalu", "check", { def: true })],
+      fields: [f("kind", "Kis list mein", "select", { options: MASTER_KINDS, required: true }), f("name", "Naam", "text", { required: true }), f("active", "Chalu", "check", { def: true })],
       columns: [{ key: "name", label: "Naam" }, tag("kind", "List"), { key: "active", label: "Chalu", render: (r) => (r.active ? "Haan" : "Nahi") }],
     },
     log: {

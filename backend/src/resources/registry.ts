@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MASTER_KINDS } from '../common/masters';
 import { zs } from '../common/util';
 
 export type Resource = {
@@ -17,6 +18,7 @@ export type Resource = {
   noCreate?: boolean;
   bulk?: string[]; // fields that may be set on many records at once
   sums?: string[]; // money / quantity totals shown above the list
+  remember?: Record<string, string>; // field (or attributes.x) -> master list it is added to
 };
 
 const o = z.object;
@@ -112,6 +114,11 @@ export const RESOURCES: Record<string, Resource> = {
     }),
   },
   products: {
+    remember: {
+      category: 'CATEGORY',
+      unit: 'UNIT',
+      'attributes.brand': 'BRAND',
+    },
     bulk: ['category', 'condition', 'unit', 'taxRate', 'reorderAt', 'rack'],
     model: 'product',
     perm: ['products'],
@@ -172,6 +179,7 @@ export const RESOURCES: Record<string, Resource> = {
     }),
   },
   customers: {
+    remember: { route: 'ROUTE' },
     bulk: ['kind', 'route', 'creditLimit'],
     sums: ['creditLimit', 'openingBalance'],
     model: 'party',
@@ -248,6 +256,7 @@ export const RESOURCES: Record<string, Resource> = {
     }),
   },
   expenses: {
+    remember: { category: 'EXPENSE' },
     bulk: ['category', 'method'],
     sums: ['amount'],
     model: 'expense',
@@ -379,7 +388,7 @@ export const RESOURCES: Record<string, Resource> = {
     bulk: ['active'],
     sort: 'name',
     schema: o({
-      kind: z.enum(['CATEGORY', 'UNIT', 'EXPENSE', 'ROUTE']),
+      kind: z.enum(MASTER_KINDS),
       name: text,
       active: flag.optional(),
     }),

@@ -74,7 +74,7 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
               { name: "refundMode", label: "Paisa kaise", type: "select", options: ["CASH", "UPI", "KHATA"], def: "CASH" },
               { name: "reference", label: "UPI refund ka UTR (UPI ho to)" },
               { name: "damaged", label: "Saman kharab hai (stock mein na jode)", type: "check" },
-              { name: "reason", label: "Wajah" },
+              { name: "reason", label: "Wajah", type: "suggest", from: "/r/masters?kind=RETURN_REASON&limit=500" },
             ]}
             submit={async (v) => {
               const mine = await api<any[]>("/approvals?status=APPROVED").catch(() => []);
@@ -86,14 +86,15 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
           />
         )}
         {s.status !== "CANCELLED" && (
-          <Btn kind="danger" onClick={async () => {
-            const reason = prompt("Bill cancel ki wajah? (stock wapas jud jayega)");
-            if (!reason?.trim()) return;
-            let msg = "Bill cancel";
-            if (await run(async () => { const r = await api(`/sales/${id}/cancel`, { reason }); if (r?.pending) msg = "Cancel ki arzi malik / manager ko bhej di"; })) toast(msg), reload(), onChange?.();
-          }}>
-            Cancel bill
-          </Btn>
+          <Action kind="danger" button="Cancel bill" title={`${s.number} cancel karein? Stock wapas jud jayega.`}
+            fields={[{ name: "reason", label: "Cancel ki wajah", type: "suggest", from: "/r/masters?kind=CANCEL_REASON&limit=500", required: true }]}
+            submit={async (v) => {
+              const r = await api(`/sales/${id}/cancel`, { reason: v.reason });
+              toast(r?.pending ? "Cancel ki arzi malik / manager ko bhej di" : "Bill cancel");
+              reload();
+              onChange?.();
+            }}
+          />
         )}
       </div>
     </Modal>

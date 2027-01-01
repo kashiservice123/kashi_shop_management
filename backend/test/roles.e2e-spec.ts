@@ -1863,4 +1863,57 @@ describe('KSM role flows', () => {
       await h.db.siteSetting.deleteMany({ where: { id: 'platform' } });
     });
   });
+  describe('Master lists (dynamic dropdowns)', () => {
+    it('starts a shop with lists for its trade and remembers anything new typed into a form', async () => {
+      const { owner } = await h.shop('Medical Store');
+      const all = await ok<any>(owner.get('/r/masters?limit=500'));
+      const rows: any[] = all.items ?? all;
+      const kinds = new Set(rows.map((m) => m.kind));
+      for (const k of [
+        'CATEGORY',
+        'UNIT',
+        'EXPENSE',
+        'RETURN_REASON',
+        'CANCEL_REASON',
+        'REJECT_REASON',
+      ])
+        expect(kinds.has(k)).toBe(true);
+      expect(
+        rows.some((m) => m.kind === 'CATEGORY' && m.name === 'Syrup'),
+      ).toBe(true);
+      expect(rows.some((m) => m.kind === 'UNIT' && m.name === 'strip')).toBe(
+        true,
+      );
+      await ok(
+        owner.post('/r/products', {
+          name: 'Dolo 650',
+          sku: 'DOLO',
+          sellingPrice: 30,
+          category: 'Bukhar ki dawai',
+          unit: 'strip',
+          attributes: { brand: 'Micro Labs' },
+        }),
+      );
+      const after = await ok<any>(owner.get('/r/masters?limit=500'));
+      const list: any[] = after.items ?? after;
+      expect(
+        list.filter(
+          (m) => m.kind === 'CATEGORY' && m.name === 'Bukhar ki dawai',
+        ),
+      ).toHaveLength(1);
+      expect(
+        list.filter((m) => m.kind === 'UNIT' && m.name === 'strip'),
+      ).toHaveLength(1);
+      expect(
+        list.some((m) => m.kind === 'BRAND' && m.name === 'Micro Labs'),
+      ).toBe(true);
+      await fails(
+        owner.post('/r/masters', { kind: 'UNIT', name: 'STRIP' }),
+        409,
+      );
+      await ok(
+        owner.post('/r/masters', { kind: 'VEHICLE_TYPE', name: 'Cargo van' }),
+      );
+    });
+  });
 });
