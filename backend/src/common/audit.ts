@@ -21,6 +21,26 @@ export const audit = (
     },
   });
 
+/** For platform changes that belong to no shop (brands, platform settings). */
+export const platformAudit = (
+  db: Tx,
+  ctx: Ctx,
+  action: string,
+  entity: string,
+  entityId?: string,
+  summary?: string,
+) =>
+  db.platformAudit.create({
+    data: {
+      userId: ctx.userId,
+      userName: ctx.name,
+      action,
+      entity,
+      entityId,
+      summary: summary?.slice(0, 500),
+    },
+  });
+
 export const notify = (
   db: Tx,
   tenantId: string,

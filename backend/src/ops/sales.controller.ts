@@ -9,13 +9,17 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { audit } from '../common/audit';
+import { audit, notify } from '../common/audit';
+import { DECIDERS } from './approval.util';
 import { type Ctx, Me, Perm } from '../common/auth';
 import { CommsService } from '../comms/comms.service';
 import { Db } from '../common/db';
+import { readSettings } from '../common/settings';
 import { owned, parse, r2, startOfDay, zs } from '../common/util';
 import { balances } from './money.service';
-import { SalesService } from './sales.service';
+import { otpHash, SalesService } from './sales.service';
+import { randomInt } from 'node:crypto';
+import { Throttle } from '@nestjs/throttler';
 
 const pageQuery = z.object({
   q: z.string().max(100).optional(),
@@ -45,6 +49,47 @@ export class SalesController {
     private readonly sales: SalesService,
     private readonly comms: CommsService,
   ) {}
+
+  /** Sends the customer a code to read out before a bill goes on their udhaar. */
+  @Post('credit-otp')
+  @Perm('pos')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async creditOtp(@Me() ctx: Ctx, @Body() body: unknown) {
+    const b = parse(z.object({ partyId: zs.id, amount: zs.qty }), body);
+    const party = await owned(this.db, 'party', ctx.tenantId, b.partyId);
+    if (!party.phone)
+      throw new BadRequestException('Is customer ka mobile number nahi hai');
+    const channels = await this.comms.channels(ctx.tenantId, {
+      phone: party.phone,
+    });
+    if (!channels.length)
+      throw new BadRequestException(
+        'OTP bhejne ke liye Settings mein SMS ya WhatsApp jodein',
+      );
+    const code = String(randomInt(1000, 10000));
+    const shop = await this.db.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { name: true },
+    });
+    const text = `${shop.name}: ₹${b.amount} udhaar ke liye OTP ${code}. Ye sirf dukaan par batayein. 10 minute tak chalega.`;
+    let sent = false;
+    for (const c of channels)
+      sent = (await this.comms.send(ctx.tenantId, { ...c, text })).ok || sent;
+    if (!sent)
+      throw new BadRequestException(
+        'OTP nahi ja saka. SMS / WhatsApp ki settings jaanchein.',
+      );
+    await this.db.creditOtp.create({
+      data: {
+        tenantId: ctx.tenantId,
+        partyId: party.id,
+        codeHash: otpHash(ctx.tenantId, party.id, code),
+        amount: b.amount,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    });
+    return { sent: true, to: `xxxxxx${party.phone.slice(-4)}` };
+  }
 
   @Get()
   @Perm('bills', 'pos', 'returns', 'kitchen')
@@ -131,8 +176,11 @@ export class SalesController {
         upiId: true,
         logo: true,
         legal: true,
+        settings: true,
+        brand: { select: { name: true, footer: true, active: true } },
       },
     });
+    const rules = readSettings(shop.settings);
     const [servedBy, agent] = await Promise.all([
       sale.servedById
         ? this.db.user.findFirst({
@@ -150,7 +198,18 @@ export class SalesController {
     return {
       ...sale,
       payments,
-      shop,
+      shop: {
+        ...shop,
+        settings: undefined,
+        // composition dealers print a Bill of Supply, not a tax invoice
+        billTitle:
+          rules.gstScheme === 'COMPOSITION'
+            ? 'Bill of Supply'
+            : shop.gstin
+              ? 'Tax Invoice'
+              : 'Bill',
+        footer: shop.brand?.active ? shop.brand.footer : null,
+      },
       servedByName: servedBy?.name,
       agentName: agent?.name,
     };
@@ -182,18 +241,58 @@ export class SalesController {
     }
   }
 
+  /** Owner / manager cancel at once; anyone else's cancel waits for their approval. */
   @Post(':id/cancel')
-  @Perm('bills')
-  cancel(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: any) {
-    if (!['OWNER', 'MANAGER'].includes(ctx.role))
-      throw new BadRequestException(
-        'Bill sirf malik ya manager cancel kar sakte hain',
-      );
-    return this.sales.cancel(
-      ctx,
-      parse(zs.id, id),
-      parse(zs.opt, body?.reason) ?? undefined,
+  @Perm('bills', 'pos')
+  async cancel(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: any) {
+    const reason = parse(
+      z.string().trim().min(3, 'cancel ki wajah likhein').max(300),
+      body?.reason ?? '',
     );
+    const sale = await owned(this.db, 'sale', ctx.tenantId, parse(zs.id, id));
+    if (sale.status === 'CANCELLED')
+      throw new BadRequestException('Bill pehle hi cancel hai');
+    if (DECIDERS.includes(ctx.role))
+      return this.sales.cancel(ctx, sale.id, reason);
+    const pending = await this.db.approval.findFirst({
+      where: {
+        tenantId: ctx.tenantId,
+        type: 'CANCEL',
+        refId: sale.id,
+        status: 'PENDING',
+      },
+    });
+    if (pending) return { pending: true, approvalId: pending.id };
+    const a = await this.db.approval.create({
+      data: {
+        tenantId: ctx.tenantId,
+        type: 'CANCEL',
+        refId: sale.id,
+        amount: sale.total,
+        reason,
+        summary: `${ctx.name}: bill ${sale.number} cancel (${reason})`,
+        requestedById: ctx.userId,
+        requestedBy: ctx.name,
+      },
+    });
+    for (const role of DECIDERS)
+      await notify(this.db, ctx.tenantId, 'Bill cancel ki arzi', a.summary, {
+        role,
+      });
+    return { pending: true, approvalId: a.id };
+  }
+
+  /** Printing again marks the copy DUPLICATE. */
+  @Post(':id/print')
+  @Perm('bills', 'pos')
+  async print(@Me() ctx: Ctx, @Param('id') id: string) {
+    const sale = await owned(this.db, 'sale', ctx.tenantId, parse(zs.id, id));
+    const row = await this.db.sale.update({
+      where: { id: sale.id },
+      data: { printCount: { increment: 1 } },
+      select: { printCount: true },
+    });
+    return { copy: row.printCount > 1 ? 'DUPLICATE' : 'ORIGINAL', ...row };
   }
 
   @Post(':id/kitchen')
@@ -237,7 +336,31 @@ export class MoneyController {
       where: { tenantId: ctx.tenantId, type: kind, deletedAt: null },
       orderBy: { name: 'asc' },
     });
-    return parties.map((p) => ({ ...p, balance: map.get(p.id) ?? 0 }));
+    // how old the oldest unpaid bill is, so 30+ day udhaar shows in red
+    const oldest =
+      kind === 'CUSTOMER'
+        ? await this.db.sale.groupBy({
+            by: ['partyId'],
+            where: {
+              tenantId: ctx.tenantId,
+              status: { in: ['OPEN', 'PARTIAL'] },
+            },
+            _min: { createdAt: true },
+          })
+        : [];
+    return parties.map((p) => {
+      const since = oldest.find((o) => o.partyId === p.id)?._min.createdAt;
+      const balance = map.get(p.id) ?? 0;
+      return {
+        ...p,
+        balance,
+        dueDays:
+          since && balance > 0
+            ? Math.floor((Date.now() - since.getTime()) / 86_400_000)
+            : 0,
+        overLimit: Number(p.creditLimit) > 0 && balance > Number(p.creditLimit),
+      };
+    });
   }
 
   @Get('khata/:partyId')
@@ -253,7 +376,11 @@ export class MoneyController {
         },
       }),
       this.db.purchase.findMany({
-        where: { tenantId: ctx.tenantId, supplierId: id, status: 'RECEIVED' },
+        where: {
+          tenantId: ctx.tenantId,
+          supplierId: id,
+          status: { in: ['RECEIVED', 'PART_RECEIVED', 'CLOSED'] },
+        },
       }),
       this.db.payment.findMany({
         where: { tenantId: ctx.tenantId, partyId: id },

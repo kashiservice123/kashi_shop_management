@@ -3,7 +3,7 @@
 import { Download, Pencil, Plus, RotateCcw, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { ReactNode, useEffect, useState } from "react";
 import { api, downloadCsv, inr, parseCsv } from "@/lib/api";
-import { Btn, Card, Column, Field, Form, Loading, Modal, SearchBox, Stat, Table, useData, useRun, useToast } from "./ui";
+import { Btn, Card, Column, ExportButtons, Field, Form, Loading, Modal, SearchBox, Stat, Table, useData, useRun, useToast } from "./ui";
 
 export type ResourceView = {
   resource: string;
@@ -70,6 +70,17 @@ export function ResourcePage({ view }: { view: ResourceView }) {
       refresh();
     });
   }
+  /** The records on screen (or the ones ticked), up to 1000, with readable column names. */
+  async function exportRowsNow() {
+    let rows = data!.items.filter((r) => selected.includes(r.id));
+    if (!rows.length) {
+      const p = new URLSearchParams(params);
+      p.set("page", "1"), p.set("limit", "1000");
+      rows = (await api(`${base}?${p}`)).items;
+    }
+    const cols = view.columns;
+    return rows.map((r: any) => Object.fromEntries(cols.map((c) => [c.label, c.value ? c.value(r) : typeof r[c.key] === "object" ? "" : (r[c.key] ?? "")])));
+  }
   async function exportAll() {
     await run(async () => {
       let rows = data!.items.filter((r) => selected.includes(r.id));
@@ -92,20 +103,23 @@ export function ResourcePage({ view }: { view: ResourceView }) {
     <Card
       title={view.title}
       actions={
-        !view.readonly && (
+        <>
+          <ExportButtons name={view.resource} title={view.title} rows={exportRowsNow} disabled={!data?.items.length} />
+          {!view.readonly && (
           <>
             <label className="btn ghost" title={`CSV columns: ${view.fields.map((f) => f.name).join(", ")}`}>
               <Upload size={15} /> Import
               <input type="file" accept=".csv,text/csv" hidden onChange={(e) => (importFile(e.target.files?.[0]), (e.target.value = ""))} />
             </label>
-            <Btn kind="ghost" onClick={exportAll} disabled={!data}>
-              <Download size={15} /> CSV
+            <Btn kind="ghost" onClick={exportAll} disabled={!data} title="Saare field, wapas Import karne layak">
+              <Download size={15} /> Backup CSV
             </Btn>
             <Btn onClick={() => setEditing({})}>
               <Plus size={16} /> {view.one} jodein
             </Btn>
           </>
-        )
+          )}
+        </>
       }
     >
       {summary && (
@@ -166,7 +180,7 @@ export function ResourcePage({ view }: { view: ResourceView }) {
             onSelect={view.readonly ? undefined : setSelected}
             sort={sort}
             onSort={(key) => (setSort((s) => ({ key, dir: s?.key === key && s.dir === "asc" ? "desc" : "asc" })), setPage(1))}
-            empty={term || !clean ? "Is filter mein kuch nahi" : "Abhi kuch nahi hai. Upar se jodein."}
+            empty={term || !clean ? "Is khoj ya filter mein kuch nahi mila. Filter hatakar dekhein." : `Abhi koi ${view.one.toLowerCase()} nahi hai. Upar \u201c${view.one} jodein\u201d dabakar pehla jodein.`}
             actions={
               view.readonly || bin
                 ? undefined

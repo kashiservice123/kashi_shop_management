@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Delete,
@@ -15,9 +16,10 @@ import {
 import { z } from 'zod';
 import { limitPlan } from '../common/plans';
 import { audit } from '../common/audit';
+import { rememberMasters } from '../common/masters';
 import { type Ctx, Me } from '../common/auth';
 import { Db } from '../common/db';
-import { owned, parse, zs } from '../common/util';
+import { owned, parse, zs, parsePatch } from '../common/util';
 import { RESOURCES, Resource } from './registry';
 
 const listQuery = z.object({
@@ -119,7 +121,10 @@ export class ResourceController {
     @Body() body: unknown,
   ) {
     const { r, m } = this.get(name, ctx);
-    const b = parse(ids.extend({ data: z.record(z.unknown()) }), body);
+    const b = parse(
+      ids.extend({ data: z.record(z.string(), z.unknown()) }),
+      body,
+    );
     const keys = Object.keys(b.data);
     if (!keys.length || keys.some((k) => !(r.bulk ?? []).includes(k)))
       throw new BadRequestException('Ye cheez ek saath nahi badal sakti');
@@ -188,7 +193,36 @@ export class ResourceController {
         );
     }
     if (r.model === 'ticket') data.userId = ctx.userId;
-    return m.create({ data });
+    if (
+      r.model === 'master' &&
+      (await this.db.master.findFirst({
+        where: {
+          tenantId: ctx.tenantId,
+          kind: data.kind,
+          name: { equals: data.name, mode: 'insensitive' },
+          deletedAt: null,
+        },
+      }))
+    )
+      throw new ConflictException('Ye naam is list mein pehle se hai');
+    const row = await m.create({ data });
+    await this.remember(r, ctx, data);
+    return row;
+  }
+
+  /** Values typed into the form join the shop's dropdown lists for next time. */
+  private remember(r: Resource, ctx: Ctx, data: Record<string, any>) {
+    if (!r.remember) return;
+    const pairs = Object.entries(r.remember).map(
+      ([field, kind]) =>
+        [
+          kind,
+          field.startsWith('attributes.')
+            ? data.attributes?.[field.slice(11)]
+            : data[field],
+        ] as [string, unknown],
+    );
+    return rememberMasters(this.db, ctx.tenantId, pairs);
   }
 
   @Post()
@@ -218,7 +252,9 @@ export class ResourceController {
   ) {
     const { r, m } = this.get(name, ctx);
     const { rows } = parse(
-      z.object({ rows: z.array(z.record(z.unknown())).min(1).max(500) }),
+      z.object({
+        rows: z.array(z.record(z.string(), z.unknown())).min(1).max(500),
+      }),
       body,
     );
     let created = 0;
@@ -251,7 +287,7 @@ export class ResourceController {
   ) {
     const { r, m } = this.get(name, ctx);
     if (r.noCreate) throw new BadRequestException('Ise badla nahi ja sakta');
-    const parsed: any = parse(r.schema.partial(), body);
+    const parsed: any = parsePatch(r.schema, body);
     // only fields the caller actually sent, so schema defaults never overwrite stored values
     const data = Object.fromEntries(
       Object.entries(parsed).filter(([k]) => body && k in body),
@@ -262,6 +298,7 @@ export class ResourceController {
       data,
     });
     if (!res.count) throw new NotFoundException('Record nahi mila');
+    await this.remember(r, ctx, data);
     await audit(this.db, ctx, 'UPDATE', name, id, Object.keys(data).join(', '));
     return m.findUnique({ where: { id }, include: r.include });
   }

@@ -5,10 +5,12 @@ import { useEffect, useState } from "react";
 import { Bars } from "@/components/charts";
 import { DataView } from "@/components/DataView";
 import MapView from "@/components/MapView";
-import { Action, Btn, Card, Empty, Field, Form, Loading, SearchBox, Stat, Tabs, Tag, useData, useRun, useToast } from "@/components/ui";
+import { Action, Btn, Card, Empty, ExportButtons, Field, Form, Loading, SearchBox, Stat, Tabs, Tag, useData, useRun } from "@/components/ui";
 import { limit, PLAN_COPY } from "@/lib/plans";
-import { api, date, dateTime, downloadCsv, inr, rupees, todayStr, waLink } from "@/lib/api";
+import { api, date, dateTime, inr, rupees, todayStr, waLink } from "@/lib/api";
 import { CollectButton } from "@/lib/views";
+import { PayLinkButton } from "@/components/PayLink";
+import { ImageDrop } from "@/components/ImageDrop";
 import { MODULE_LABELS } from "@/lib/nav";
 
 export function Dues() {
@@ -16,7 +18,9 @@ export function Dues() {
   const { data, error, reload } = useData<any[]>(`/money/dues?type=${type}`);
   const [khata, setKhata] = useState<string | null>(null);
   const supplier = type === "SUPPLIER";
+  const { data: shop } = useData<any>("/account/shop");
   const rows = [...(data ?? [])].sort((a, b) => b.balance - a.balance);
+  const upi = (p: any) => (shop?.upiId ? `\nUPI se bharein: upi://pay?pa=${encodeURIComponent(shop.upiId)}&pn=${encodeURIComponent(shop.name)}&am=${p.balance}&cu=INR` : "");
   return (
     <>
       <Tabs tabs={[["CUSTOMER", "Lena hai (customer)"], ["SUPPLIER", "Dena hai (supplier)"]]} value={type} onChange={(v) => (setType(v), setKhata(null))} />
@@ -29,16 +33,19 @@ export function Dues() {
               { label: "Kul baki", money: true, tone: "warn", sum: (p) => Math.max(0, p.balance) },
               { label: "Advance jama", money: true, tone: "good", sum: (p) => Math.max(0, -p.balance) },
               { label: "Hisaab barabar", match: (p) => p.balance === 0 },
+              ...(supplier ? [] : [{ label: "30 din se purana", tone: "warn" as const, match: (p: any) => p.dueDays > 30 }, { label: "Limit paar", tone: "warn" as const, match: (p: any) => p.overLimit }]),
             ]}
             columns={[
               { key: "name", label: "Naam" }, { key: "phone", label: "Mobile" },
               { key: "balance", label: "Baki", num: true, render: (p: any) => <b className={p.balance > 0 ? "err" : ""}>{inr(p.balance)}</b> },
+              ...(supplier ? [] : [{ key: "dueDays", label: "Kitne din", num: true, render: (p: any) => (p.dueDays ? <span className={p.dueDays > 30 ? "err" : ""}>{p.dueDays} din</span> : "-") }]),
             ]}
             actions={(p: any) => (
               <>
                 <CollectButton party={p} balance={p.balance} supplier={supplier} reload={reload} />
                 <Btn kind="ghost" onClick={() => setKhata(p.id)}>Hisaab</Btn>
-                {!supplier && p.balance > 0 && p.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(p.phone, `Namaste ${p.name} ji, aapka ${inr(p.balance)} baki hai. Kripya jama karein.`)}>Yaad dilao</a>}
+                {!supplier && p.balance > 0 && p.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(p.phone, `Namaste ${p.name} ji, aapka ${inr(p.balance)} baki hai. Kripya jama karein.${upi(p)}`)}>Yaad dilao</a>}
+                {!supplier && p.balance > 0 && <PayLinkButton partyId={p.id} phone={p.phone} label="Online link" />}
               </>
             )}
           />
@@ -51,7 +58,7 @@ export function Dues() {
 function Khata({ id, close }: { id: string; close: () => void }) {
   const { data, error } = useData<any>(`/money/khata/${id}`);
   return (
-    <Card title={data ? `Hisaab: ${data.party.name}` : "Hisaab"} actions={<><Btn kind="ghost" onClick={close}>Band</Btn>{data && <Btn kind="ghost" onClick={() => downloadCsv(`khata-${data.party.name}`, data.entries)}>CSV</Btn>}</>}>
+    <Card title={data ? `Hisaab: ${data.party.name}` : "Hisaab"} actions={<><Btn kind="ghost" onClick={close}>Band</Btn>{data && <ExportButtons name={`khata-${data.party.name}`} title={`Khata: ${data.party.name}`} rows={() => data.entries} />}</>}>
       {!data ? <Loading error={error} /> : (
         <>
           {data.entries.map((e: any, i: number) => <p key={i} className="line"><span>{date(e.at)} · {e.label}</span><b className={e.amount < 0 ? "good" : ""}>{inr(e.amount)}</b></p>)}
@@ -150,7 +157,7 @@ export function Reports({ modules }: { modules: string[] }) {
             <Stat href={link("cash")} label="Shuddh munafa" value={inr(data.net)} tone={data.net < 0 ? "warn" : "good"} />
           </div>
           <div className="grid2">
-            <Card title="Din ke hisab se bikri" actions={<Btn kind="ghost" onClick={() => downloadCsv("daily-sales", data.daily)}>CSV</Btn>}><Bars data={data.daily.slice(-15)} unit="Din" /></Card>
+            <Card title="Din ke hisab se bikri" actions={<ExportButtons name="daily-sales" title="Din ke hisab se bikri" rows={() => data.daily} />}><Bars data={data.daily.slice(-15)} unit="Din" /></Card>
             <Card title="Kharcha kahan gaya"><Bars data={data.expenses} unit="Category" /></Card>
           </div>
         </>
@@ -350,6 +357,11 @@ export function Settings({ onSaved, owner }: { onSaved: () => void; owner: boole
       </Card>
       <Branding shop={shop} save={save} />
       {owner && <Messaging />}
+      {owner && <PaymentGateway />}
+      {owner && <MyDomain />}
+      {owner && <ShopRules />}
+      {owner && <SupportAccess shop={shop} reload={reload} />}
+      {owner && <DeleteShop shop={shop} reload={reload} />}
       <Card title="Dukaan ki location" actions={
         <>
           <Btn kind="ghost" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setPos({ lat: p.coords.latitude, lng: p.coords.longitude }))}>Meri location</Btn>
@@ -411,7 +423,7 @@ export function MyPlan() {
             <p className="price">{rupees(amount(Number(p.price)))}<small> / {yearly === "1" ? "saal" : "mahina"}</small></p>
             <p className="limits">{limit(p.branches)} branch · {limit(p.staff)} staff · {limit(p.warehouses)} godown</p>
             <ul>{PLAN_COPY[p.name]?.points.map((x) => <li key={x}><Check size={15} />{x}</li>)}</ul>
-            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), Number(p.price) || addons.length ? "Invoice ban gaya. Payment karke UTR bharein." : "Free plan chalu ho gaya")) && (Number(p.price) || addons.length ? reload() : location.reload())}>{p.name === shop.plan && shop.subStatus !== "TRIAL" ? "Renew karein" : "Ye plan lo"}</Btn>
+            <Btn onClick={async () => (await run(() => api("/account/plan", { plan: p.name, addons, yearly: yearly === "1" }), Number(p.price) || addons.length ? "Invoice ban gaya. Neeche Online pay dabayein ya UPI ka UTR bharein." : "Free plan chalu ho gaya")) && (Number(p.price) || addons.length ? reload() : location.reload())}>{p.name === shop.plan && shop.subStatus !== "TRIAL" ? "Renew karein" : "Ye plan lo"}</Btn>
           </Card>
         ))}
       </div>
@@ -427,7 +439,12 @@ export function MyPlan() {
             { key: "reference", label: "UTR" },
             { key: "status", label: "Status", render: (i: any) => <Tag>{i.status}</Tag> },
           ]}
-          actions={(i: any) => i.status === "PENDING" && <Action kind="soft" button="UTR bharo" title={i.number} fields={[{ name: "reference", label: "UTR / transaction no.", required: true }]} submit={(v) => api(`/account/invoices/${i.id}/reference`, v).then(reload)} />}
+          actions={(i: any) => i.status === "PENDING" && (
+            <>
+              <Btn onClick={() => run(async () => { const p = await api(`/account/invoices/${i.id}/pay`, {}); location.assign(p.url); })}>Online pay</Btn>
+              <Action kind="soft" button="UTR bharo" title={i.number} fields={[{ name: "reference", label: "UTR / transaction no.", required: true }]} submit={(v) => api(`/account/invoices/${i.id}/reference`, v).then(reload)} />
+            </>
+          )}
         />
       </Card>
     </>
@@ -436,22 +453,6 @@ export function MyPlan() {
 
 /** Logo and licence numbers printed on every bill. */
 function Branding({ shop, save }: { shop: any; save: (body: object) => Promise<unknown> }) {
-  const toast = useToast();
-  async function pick(file?: File) {
-    if (!file) return;
-    try {
-      // shrink in the browser so only a small picture is stored
-      const img = await createImageBitmap(file);
-      const scale = Math.min(1, 256 / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      await save({ logo: canvas.toDataURL("image/png") });
-    } catch {
-      toast("Ye photo nahi khul payi", true);
-    }
-  }
   const t = shop.businessType.toLowerCase();
   const licences: [string, string][] = [
     ...(/medical|pharma|surgical|veterinary/.test(t) ? [["drugLicence", "Drug licence no."] as [string, string]] : []),
@@ -462,7 +463,7 @@ function Branding({ shop, save }: { shop: any; save: (body: object) => Promise<u
     <Card title="Logo aur licence">
       <div className="row wrap">
         {shop.logo && <img className="logo-img" src={shop.logo} alt="Logo" />}
-        <label className="btn ghost">Logo chunein<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ""))} /></label>
+        <ImageDrop label="Dukaan ka logo (bill par chhapta hai)" value={shop.logo} png maxSide={256} onChange={(logo) => save({ logo })} />
         {shop.logo && <Btn kind="ghost" onClick={() => save({ logo: null })}>Logo hatayein</Btn>}
       </div>
       <Form initial={shop.legal} submit={(v) => save({ legal: Object.fromEntries(Object.entries(v).filter(([, x]) => x)) })} fields={licences.map(([name, label]) => ({ name, label, half: true }))} />
@@ -502,6 +503,263 @@ function Messaging() {
         { name: "autoOtp", label: "Delivery nikalte hi OTP aur tracking link bhejein", type: "check" },
         { name: "lowStockEmail", label: "Kam stock ki list roz mujhe email karein", type: "check" },
       ]} />
+    </Card>
+  );
+}
+
+/** The shop's own payment gateway, so customers can pay bills and khata online. */
+function PaymentGateway() {
+  const { data, error, reload } = useData<any>("/comms/gateway");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  const set = (yes: boolean) => (yes ? "set hai; khali chhodein to wahi rahega" : "set nahi");
+  return (
+    <Card title="Online payment (gateway)">
+      <p className="hint">
+        &ldquo;DUMMY&rdquo; test mode hai: asli paisa nahi katta, par bill aur khata ka poora flow chalta hai. Asli payment ke liye Razorpay account ki key yahan bharein aur
+        Razorpay dashboard ke webhook mein ye address daalein:
+      </p>
+      <p className="dns">{data.webhookUrl}</p>
+      <Form initial={data} label="Gateway save" submit={(v) => run(async () => (await api("/comms/gateway", v, "PUT"), reload()), "Gateway save ho gaya")} fields={[
+        { name: "provider", label: "Gateway", type: "select", options: [{ value: "DUMMY", label: "Test (DUMMY)" }, { value: "RAZORPAY", label: "Razorpay" }], half: true },
+        { name: "mode", label: "Mode", type: "select", options: [{ value: "TEST", label: "Test" }, { value: "LIVE", label: "Live (asli paisa)" }], half: true },
+        { name: "keyId", label: "Key ID", half: true },
+        { name: "keySecret", label: `Key secret (${set(data.hasKeySecret)})`, type: "password", half: true },
+        { name: "webhookSecret", label: `Webhook secret (${set(data.hasWebhookSecret)})`, type: "password" },
+      ]} />
+    </Card>
+  );
+}
+
+/** The shop on its own web address, e.g. billing.meradukaan.in. */
+function MyDomain() {
+  const { data, error, reload } = useData<any>("/account/domain");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  return (
+    <Card title="Apna domain">
+      {data.brand && <p className="hint">Aapki dukaan <b>{data.brand.name}</b> brand ke saath hai.</p>}
+      <p className="hint">Apne domain par login aur bill page khulega, aapke naam aur logo ke saath.</p>
+      <Form initial={{ domain: data.domain ?? "" }} label="Domain save" submit={(v) => run(async () => (await api("/account/domain", { domain: v.domain || null }, "PUT"), reload()), "Domain save ho gaya")} fields={[{ name: "domain", label: "Domain (jaise billing.meradukaan.in)" }]} />
+      {data.dns && !data.verifiedAt && (
+        <>
+          <p>Apne domain ki DNS settings mein do record daalein, phir &ldquo;Verify&rdquo; dabayein:</p>
+          <p className="dns">TXT · {data.dns.name} · {data.dns.value}</p>
+          {data.cname && <p className="dns">CNAME · {data.domain} · {data.cname}</p>}
+          <Btn onClick={() => run(async () => (await api("/account/domain/verify", {}), reload()), "Domain verify ho gaya")}>Verify</Btn>
+        </>
+      )}
+      {data.verifiedAt && <p className="good">Domain verify ho gaya ({date(data.verifiedAt)}).</p>}
+    </Card>
+  );
+}
+
+const ROLE_ROWS = ["MANAGER", "CASHIER", "SALESMAN", "ACCOUNTANT", "RECEPTION"];
+
+/** The owner's rules: who may give how much discount, udhaar or return, shifts, COD limits. */
+function ShopRules() {
+  const { data: shop, reload } = useData<any>("/account/shop");
+  const run = useRun();
+  const [limits, setLimits] = useState<Record<string, any> | null>(null);
+  if (!shop) return null;
+  const s = shop.settings;
+  const cur = limits ?? Object.fromEntries(ROLE_ROWS.map((r) => [r, s.limits[r] ?? DEFAULT_LIMIT[r]]));
+  const save = async (body: object) => (await run(() => api("/account/rules", body, "PATCH"), "Niyam save ho gaye")) && reload();
+  const set = (role: string, k: string, v: any) => setLimits((old) => { const base = old ?? cur; return { ...base, [role]: { ...base[role], [k]: v } }; });
+  return (
+    <Card title="Dukaan ke niyam" actions={<Btn disabled={!limits} onClick={() => save({ limits: cur }).then(() => setLimits(null))}>Limit save</Btn>}>
+      <p className="hint">Limit se upar ka discount, udhaar ya return manager / owner ke approval se hi hoga.</p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>Role</th><th>Discount % tak</th><th>Return ₹ tak</th><th>Udhaar de sakta</th></tr></thead>
+        <tbody>{ROLE_ROWS.map((r) => (
+          <tr key={r}>
+            <td>{r}</td>
+            <td><input type="number" min={0} max={100} value={cur[r].discountPct} onChange={(e) => set(r, "discountPct", Number(e.target.value))} aria-label={`${r} discount`} /></td>
+            <td><input type="number" min={0} value={cur[r].returnMax} onChange={(e) => set(r, "returnMax", Number(e.target.value))} aria-label={`${r} return`} /></td>
+            <td><input type="checkbox" checked={cur[r].credit} onChange={(e) => set(r, "credit", e.target.checked)} aria-label={`${r} udhaar`} /></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <Form initial={s} label="Baaki niyam save" submit={save} fields={[
+        { name: "requireShift", label: "Bill se pehle shift kholna zaroori", type: "check", half: true },
+        { name: "returnWindowDays", label: "Return kitne din tak (0 = kabhi bhi)", type: "number", half: true },
+        { name: "cashDiffNote", label: "Galla farq par note (₹ se upar)", type: "number", half: true },
+        { name: "holdHours", label: "Hold bill kitne ghante", type: "number", half: true },
+        { name: "codLimit", label: "Delivery boy / driver ke paas max cash ₹", type: "number", half: true },
+        { name: "maxOpenOrders", label: "Ek delivery boy par max order", type: "number", half: true },
+        { name: "requireAccept", label: "Delivery boy order accept kare", type: "check", half: true },
+        { name: "lockUnsettledDriver", label: "Pichhla hisaab baaki to nayi trip band", type: "check", half: true },
+        { name: "ewayLimit", label: "E-way bill kis rakam se upar ₹", type: "number", half: true },
+        { name: "grnAutoApprove", label: "GRN se stock turant badhe", type: "check", half: true },
+        { name: "grnWithoutPo", label: "Bina PO maal receive ho sake", type: "check", half: true },
+        { name: "gstScheme", label: "GST", type: "select", options: [{ value: "REGULAR", label: "Regular (Tax Invoice)" }, { value: "COMPOSITION", label: "Composition (Bill of Supply, GST nahi)" }], half: true },
+        { name: "loyaltyEarnPer", label: "Loyalty: kitne ₹ par 1 point (0 = band)", type: "number", half: true },
+        { name: "loyaltyPointValue", label: "1 point = kitne ₹", type: "number", half: true },
+        { name: "creditOtp", label: "Udhaar se pehle customer ke mobile par OTP (SMS / WhatsApp chahiye)", type: "check" },
+      ]} />
+    </Card>
+  );
+}
+const DEFAULT_LIMIT: Record<string, { discountPct: number; returnMax: number; credit: boolean }> = {
+  MANAGER: { discountPct: 100, returnMax: 1e9, credit: true }, ACCOUNTANT: { discountPct: 0, returnMax: 0, credit: true },
+  CASHIER: { discountPct: 5, returnMax: 1000, credit: false }, SALESMAN: { discountPct: 5, returnMax: 0, credit: false }, RECEPTION: { discountPct: 0, returnMax: 0, credit: false },
+};
+
+/** KSM support may look at this shop only while the owner allows it. */
+function SupportAccess({ shop, reload }: { shop: any; reload: () => void }) {
+  const run = useRun();
+  const open = shop.supportUntil && new Date(shop.supportUntil).getTime() > Date.now();
+  const set = async (hours: number) => (await run(() => api("/account/support-access", { hours }), hours ? "Support 24 ghante dekh sakta hai" : "Support access band")) && reload();
+  return (
+    <Card title="KSM support ko dikhana" actions={open ? <Btn kind="danger" onClick={() => set(0)}>Band karein</Btn> : <Btn onClick={() => set(24)}>24 ghante ke liye dikhane dein</Btn>}>
+      <p className="hint">{open ? `Support ${dateTime(shop.supportUntil)} tak aapki dukaan ki jaankari dekh sakta hai. Har baar dekhne par aapko suchna milegi.` : "Support aapki dukaan ka data tabhi dekh sakta hai jab aap ijaazat dein."}</p>
+    </Card>
+  );
+}
+
+/** The owner can ask for the whole shop to be deleted; it happens 30 days later and can be taken back. */
+function DeleteShop({ shop, reload }: { shop: any; reload: () => void }) {
+  const run = useRun();
+  const on = shop.deleteRequestedAt ? new Date(new Date(shop.deleteRequestedAt).getTime() + 30 * 86_400_000) : null;
+  return (
+    <Card title="Dukaan aur data delete">
+      {on ? (
+        <>
+          <p className="err">Aapki dukaan aur saara data {date(on.toISOString())} ko hat jayega.</p>
+          <Btn onClick={() => run(async () => (await api("/account/delete-request", undefined, "DELETE"), reload()), "Delete ki arzi wapas le li")}>Arzi wapas lein</Btn>
+        </>
+      ) : (
+        <>
+          <p className="hint">Dukaan band karni ho to yahan arzi dein. Data turant nahi hatta: 30 din baad hatta hai, tab tak arzi wapas le sakte hain. Pehle zaroori list ka CSV nikal lein.</p>
+          <Action kind="danger" button="Delete ki arzi" title="Pakka? Dukaan ka naam likhein" fields={[{ name: "confirm", label: `Dukaan ka naam (${shop.name})`, required: true }]} done="Arzi de di. 30 din baad data hatega." submit={(v) => api("/account/delete-request", v).then(reload)} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Owner / manager inbox: big discounts, udhaar, lower prices, cancels and returns waiting for a yes. */
+export function Approvals() {
+  const { data, error, reload } = useData<any[]>("/approvals");
+  const run = useRun();
+  const decide = async (a: any, approve: boolean) => {
+    const reason = approve ? undefined : prompt("Mana karne ki wajah?");
+    if (!approve && !reason) return;
+    (await run(() => api(`/approvals/${a.id}/decide`, { approve, reason }), approve ? "Approve kiya" : "Mana kiya")) && reload();
+  };
+  return (
+    <Card title="Approval">
+      {!data ? <Loading error={error} /> : (
+        <DataView
+          name="approvals" rows={data} reload={reload} status={(a) => a.status} empty="Koi arzi nahi"
+          totals={[{ label: "Pending", tone: "warn", match: (a) => a.status === "PENDING" }]}
+          filters={[{ label: "Type", get: (a) => a.type }, { label: "Kisne", get: (a) => a.requestedBy }]}
+          columns={[
+            { key: "createdAt", label: "Kab", render: (a: any) => dateTime(a.createdAt) },
+            { key: "type", label: "Kya", render: (a: any) => <Tag>{a.type}</Tag> },
+            { key: "summary", label: "Arzi" },
+            { key: "decidedBy", label: "Faisla", render: (a: any) => (a.decidedBy ? `${a.decidedBy}${a.reason ? `: ${a.reason}` : ""}` : "-") },
+          ]}
+          actions={(a: any) => a.status === "PENDING" && (
+            <>
+              <Btn kind="soft" onClick={() => decide(a, true)}>Haan</Btn>
+              <Btn kind="ghost" onClick={() => decide(a, false)}>Nahi</Btn>
+            </>
+          )}
+        />
+      )}
+    </Card>
+  );
+}
+
+const NOTE_VALUES = [2000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+
+/** The cashier's own drawer: open with cash, close with a note-wise count. */
+export function MyShift() {
+  const { data, error, reload } = useData<any>("/shifts/current");
+  const [counts, setCounts] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  if (!data.shift)
+    return (
+      <Card title={data.required ? "Shift kholein (bill se pehle zaroori)" : "Shift kholein"}>
+        <Form label="Shift kholo" submit={async (v) => (await run(() => api("/shifts/open", v), "Shift khul gayi")) && reload()} fields={[
+          { name: "openingCash", label: "Galle mein abhi cash ₹", type: "number", required: true, half: true },
+          { name: "counter", label: "Counter", def: "Counter 1", half: true },
+          { name: "note", label: "Pichhli shift se farq ho to wajah" },
+        ]} />
+      </Card>
+    );
+  const counted = Object.entries(counts).reduce((t, [n, c]) => t + Number(n) * (Number(c) || 0), 0);
+  const diff = counted - data.expected;
+  return (
+    <Card title={`Meri shift: ${data.shift.counter}`}>
+      <div className="stats">
+        <Stat label="Shuru mein" value={inr(data.opening)} />
+        <Stat label="Cash bikri" value={inr(data.cashIn)} tone="good" />
+        <Stat label="COD jama" value={inr(data.cod)} />
+        <Stat label="Wapas diya" value={inr(data.cashOut)} />
+        <Stat label="UPI / card" value={inr(data.upi + data.card)} />
+        <Stat label="Galle mein hona chahiye" value={inr(data.expected)} tone="warn" />
+      </div>
+      <fieldset className="perms">
+        <legend>Note ginein</legend>
+        {NOTE_VALUES.map((n) => (
+          <label key={n}>₹{n} × <input type="number" min={0} value={counts[n] ?? ""} onChange={(e) => { const v = e.target.value; setCounts((c) => ({ ...c, [n]: v })); }} aria-label={`${n} ke note`} style={{ width: 70 }} /></label>
+        ))}
+      </fieldset>
+      <p className="line big"><span>Gina</span><b>{inr(counted)}</b></p>
+      <p className={`line ${Math.abs(diff) > 0 ? "err" : ""}`}><span>Farq</span><b>{inr(diff)}</b></p>
+      <label className="field"><span>Farq ki wajah</span><input value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      <Btn onClick={async () => (await run(() => api("/shifts/close", { notes: Object.fromEntries(Object.entries(counts).filter(([, c]) => Number(c) > 0).map(([n, c]) => [n, Number(c)])), reason: reason || undefined }), "Shift band ho gayi")) && (setCounts({}), setReason(""), reload())}>Shift band karo</Btn>
+    </Card>
+  );
+}
+
+/** Day close review for the owner: every shift's count against the system. */
+export function Shifts() {
+  const { data, error, reload } = useData<any[]>("/shifts");
+  return (
+    <Card title="Sab shift">
+      {!data ? <Loading error={error} /> : (
+        <DataView name="shifts" rows={data} reload={reload} status={(s) => s.status} empty="Abhi koi shift nahi"
+          totals={[{ label: "Farq wali", tone: "warn", match: (s) => s.status === "CLOSED" && Number(s.diff) !== 0 }]}
+          filters={[{ label: "Cashier", get: (s) => s.userName }, { label: "Counter", get: (s) => s.counter }]}
+          columns={[
+            { key: "openedAt", label: "Khuli", render: (s: any) => dateTime(s.openedAt) },
+            { key: "userName", label: "Cashier" },
+            { key: "counter", label: "Counter" },
+            { key: "expected", label: "Hona", num: true, render: (s: any) => inr(s.expected) },
+            { key: "counted", label: "Gina", num: true, render: (s: any) => (s.status === "CLOSED" ? inr(s.counted) : "-") },
+            { key: "diff", label: "Farq", num: true, render: (s: any) => (s.status === "CLOSED" ? <span className={Number(s.diff) ? "err" : ""}>{inr(s.diff)}</span> : "-") },
+            { key: "reason", label: "Wajah" },
+          ]}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** Cash with the delivery boys and drivers, deposited order by order or all at once. */
+export function CarrierCash() {
+  const { data, error, reload } = useData<any[]>("/delivery/cash");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return null;
+  return (
+    <Card title="Delivery boy / driver ka cash">
+      <ul className="list">
+        {data.map((p) => (
+          <li key={p.id}>
+            <b>{p.name}</b> <Tag>{p.role}</Tag> haath mein {inr(p.inHand)} · khata {inr(p.khata)}
+            {p.inHand > 0 && (
+              <Action kind="soft" button="Jama lo" title={`${p.name}: ${p.orders.length} order, hona ${inr(p.inHand)}`} fields={[{ name: "counted", label: "Kitna cash mila ₹", type: "number", required: true, def: p.inHand }, { name: "note", label: "Note" }]} submit={(v) => api("/delivery/settle", { ...v, userId: p.id }).then(reload)} done="Jama ho gaya" />
+            )}
+            {p.orders.map((o: any) => <small key={o.id}>{o.number}: {inr(o.cashCollected)} <button type="button" className="link" onClick={async () => (await run(() => api(`/delivery/${o.id}/deposit`, {}), "Jama")) && reload()}>jama</button></small>)}
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

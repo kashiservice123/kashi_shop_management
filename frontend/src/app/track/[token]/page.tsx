@@ -30,7 +30,14 @@ export default function Track() {
         <p>{d.number} · <Tag>{d.status}</Tag></p>
         {at >= 0 && <ol className="way">{LABEL.map((l, i) => <li key={l} className={i <= at ? "on" : ""}><b>{i + 1}</b>{l}</li>)}</ol>}
         {d.otp && <p className="otp">Saman milne par ye OTP driver ko dein <b>{d.otp}</b></p>}
-        <p>{d.address}{Number(d.cashToCollect) > 0 && ` · Cash dena: ${inr(d.cashToCollect)}`}</p>
+        <p>{d.address}{Number(d.cashToCollect) > 0 && ` · Dena: ${inr(d.cashToCollect)}`}</p>
+        {d.bill && (
+          <details>
+            <summary>Bill {d.bill.number}: {inr(d.bill.total)}</summary>
+            <ul className="list">{d.bill.lines.map((l: any, i: number) => <li key={i}>{l.name} × {Number(l.quantity)} · {inr(l.total)}</li>)}</ul>
+          </details>
+        )}
+        {d.shop.upiId && Number(d.cashToCollect) > 0 && d.otp && <a className="btn primary" href={`upi://pay?pa=${encodeURIComponent(d.shop.upiId)}&pn=${encodeURIComponent(d.shop.name)}&am=${Number(d.cashToCollect)}&cu=INR&tn=${encodeURIComponent(d.number)}`}>UPI se {inr(d.cashToCollect)} bharein</a>}
         {d.driver && <p>Driver: <b>{d.driver.name}</b>{d.driver.lastSeenAt && ` · location ${dateTime(d.driver.lastSeenAt)}`}</p>}
         {pins.length > 0 && <MapView pins={pins} />}
         {d.status === "DELIVERED" && (d.rated ? <p>Rating ke liye dhanyavaad! ⭐</p> : (
@@ -39,6 +46,10 @@ export default function Track() {
             { name: "comment", label: "Kuch kehna ho" },
           ]} />
         ))}
+        <details>
+          <summary>Shikayat karein</summary>
+          <Form label="Shikayat bhejein" submit={(v) => run(() => api(`/public/track/${encodeURIComponent(token)}/complaint`, v), "Shikayat dukaan tak pahunch gayi")} fields={[{ name: "message", label: "Kya dikkat hui?", type: "textarea", required: true }]} />
+        </details>
         {d.shop.phone && <a className="btn ghost" href={`tel:${d.shop.phone}`}>Dukaan ko call karein</a>}
       </div>
     </div>

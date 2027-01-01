@@ -38,7 +38,8 @@ export class ReportsController {
     const t = ctx.tenantId;
     const since = addDays(startOfDay(), -13);
     const [
-      sales,
+      days,
+      lines,
       payments,
       expenses,
       products,
@@ -49,14 +50,24 @@ export class ReportsController {
       emi,
       expiring,
     ] = await Promise.all([
-      this.db.sale.findMany({
-        where: {
-          tenantId: t,
-          createdAt: { gte: since },
-          status: { not: 'CANCELLED' },
-        },
-        include: { lines: { include: { sale: false } } },
-      }),
+      // summed in the database: the dashboard stays fast however many bills there are
+      this.db.$queryRaw<
+        { day: string; sales: number; bills: number; profit: number }[]
+      >`
+        SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS day,
+               COALESCE(SUM("total" - "returned"), 0)::float AS sales,
+               COUNT(*)::int AS bills,
+               COALESCE(SUM("total" - "returned" - "tax" - "cost"), 0)::float AS profit
+        FROM "Sale"
+        WHERE "tenantId" = ${t}::uuid AND "createdAt" >= ${since} AND "status" <> 'CANCELLED'
+        GROUP BY 1`,
+      this.db.$queryRaw<
+        { productId: string | null; name: string; amount: number }[]
+      >`
+        SELECT l."productId", l."name", COALESCE(SUM(l."total"), 0)::float AS amount
+        FROM "SaleLine" l JOIN "Sale" s ON s."id" = l."saleId"
+        WHERE s."tenantId" = ${t}::uuid AND s."createdAt" >= ${since} AND s."status" <> 'CANCELLED'
+        GROUP BY 1, 2`,
       this.db.payment.findMany({
         where: { tenantId: t, createdAt: { gte: since }, direction: 'IN' },
       }),
@@ -101,18 +112,13 @@ export class ReportsController {
         },
       }),
     ]);
-    const todaySales = sales.filter((s) => ist(s.createdAt) === today());
-    const net = (s: (typeof sales)[number]) =>
-      Number(s.total) - Number(s.returned);
+    const byDay = new Map(days.map((d) => [d.day, d]));
+    const todayRow = byDay.get(today());
     const trend = Array.from({ length: 14 }, (_, i) => {
       const date = ist(addDays(since, i));
       return {
         date,
-        sales: r2(
-          sales
-            .filter((s) => ist(s.createdAt) === date)
-            .reduce((a, s) => a + net(s), 0),
-        ),
+        sales: r2(byDay.get(date)?.sales ?? 0),
         received: r2(
           payments
             .filter((p) => ist(p.createdAt) === date)
@@ -129,20 +135,14 @@ export class ReportsController {
         reorderAt: Number(p.reorderAt),
       }))
       .filter((p) => p.reorderAt > 0 && p.have <= p.reorderAt);
-    const lines = sales.flatMap((s) => s.lines);
     const category = new Map(products.map((p) => [p.id, p.category]));
     const total = (m: Map<string, number>) =>
       r2([...m.values()].filter((v) => v > 0).reduce((a, v) => a + v, 0));
     return {
       today: {
-        sales: r2(todaySales.reduce((a, s) => a + net(s), 0)),
-        bills: todaySales.length,
-        profit: r2(
-          todaySales.reduce(
-            (a, s) => a + net(s) - Number(s.tax) - Number(s.cost),
-            0,
-          ),
-        ),
+        sales: r2(todayRow?.sales ?? 0),
+        bills: todayRow?.bills ?? 0,
+        profit: r2(todayRow?.profit ?? 0),
         received: trend[13].received,
         expense: Number(expenses._sum.amount ?? 0),
       },
@@ -159,6 +159,13 @@ export class ReportsController {
       ),
       openJobs: jobs,
       openDeliveries: deliveries,
+      complaints: await this.db.serviceRequest.count({
+        where: { tenantId: t, status: 'PENDING' },
+      }),
+      approvals: await this.db.approval.count({
+        where: { tenantId: t, status: 'PENDING' },
+      }),
+      setup: await this.setup(t),
       emiOverdue: { count: emi._count, amount: Number(emi._sum.amount ?? 0) },
       expiring,
       low: low.slice(0, 20),
@@ -172,17 +179,57 @@ export class ReportsController {
       categories: sumMap(
         lines,
         (l) => category.get(l.productId ?? '') ?? 'Other',
-        (l) => Number(l.total),
+        (l) => l.amount,
       )
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 8),
       top: sumMap(
         lines,
         (l) => l.name,
-        (l) => Number(l.total),
+        (l) => l.amount,
       )
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 8),
+    };
+  }
+
+  /** First-time setup checklist shown on the owner's dashboard. */
+  private async setup(t: string) {
+    const [shop, products, stock, customers, suppliers, staff, bills] =
+      await Promise.all([
+        this.db.tenant.findUniqueOrThrow({ where: { id: t } }),
+        this.db.product.count({ where: { tenantId: t, deletedAt: null } }),
+        this.db.stock.count({ where: { tenantId: t, quantity: { gt: 0 } } }),
+        this.db.party.count({ where: { tenantId: t, type: 'CUSTOMER' } }),
+        this.db.party.count({ where: { tenantId: t, type: 'SUPPLIER' } }),
+        this.db.user.count({
+          where: {
+            tenantId: t,
+            deletedAt: null,
+            role: { notIn: ['OWNER', 'CUSTOMER', 'SUPPLIER', 'AGENT'] },
+          },
+        }),
+        this.db.sale.count({ where: { tenantId: t } }),
+      ]);
+    const steps: [string, string, boolean][] = [
+      [
+        'settings',
+        'Dukaan ki jaankari (phone, pata)',
+        !!(shop.phone && shop.address),
+      ],
+      ['settings', 'GSTIN / UPI ID', !!(shop.gstin || shop.upiId)],
+      ['products', 'Pehla product', products > 0],
+      ['stock', 'Opening stock', stock > 0],
+      ['suppliers', 'Supplier', suppliers > 0],
+      ['customers', 'Customer', customers > 0],
+      ['staff', 'Staff jodein', staff > 0],
+      ['pos', 'Pehla bill', bills > 0],
+    ];
+    return {
+      score: Math.round(
+        (steps.filter((s) => s[2]).length / steps.length) * 100,
+      ),
+      steps: steps.map(([module, label, done]) => ({ module, label, done })),
     };
   }
 

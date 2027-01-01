@@ -57,7 +57,7 @@ export default function Register() {
               ))}
             </div>
             <p className="hint">Pehle 14 din har plan mein saare feature free.</p>
-            <Form label="Dukaan banayein" submit={(v) => run(async () => (await api("/auth/register", { ...v, plan, businessType: type }), router.replace("/app")), "Swagat hai!")} fields={[
+            <Form label="Dukaan banayein" submit={(v) => run(async () => (await api("/auth/register", { ...v, plan, businessType: type, host: location.hostname }), router.replace("/app")), "Swagat hai!")} fields={[
               { name: "shopName", label: "Dukaan / business ka naam", required: true },
               { name: "ownerName", label: "Aapka naam", required: true, half: true }, { name: "phone", label: "Mobile", type: "tel", required: true, half: true },
               { name: "email", label: "Email", type: "email", required: true, half: true }, { name: "password", label: "Password (8+)", type: "password", required: true, half: true },

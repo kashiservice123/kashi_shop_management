@@ -1,5 +1,7 @@
 "use client";
 
+import { ImageDrop } from "./ImageDrop";
+
 import { Eye, EyeOff, Loader2, Search, X } from "lucide-react";
 import Link from "next/link";
 import { createContext, FormEvent, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -155,7 +157,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 export type Field = {
   name: string;
   label: string;
-  type?: "text" | "number" | "email" | "tel" | "password" | "date" | "datetime-local" | "select" | "textarea" | "check" | "suggest";
+  type?: "text" | "number" | "email" | "tel" | "password" | "date" | "datetime-local" | "select" | "textarea" | "check" | "suggest" | "image";
   options?: (string | { value: string; label: string })[];
   from?: string; // load options from an API list
   required?: boolean;
@@ -165,7 +167,7 @@ export type Field = {
 
 export function useOptions(path?: string) {
   const { data } = useData<any>(path ?? null);
-  const list: any[] = Array.isArray(data) ? data : (data?.items ?? []);
+  const list: any[] = (Array.isArray(data) ? data : (data?.items ?? [])).filter((x: any) => x.active !== false);
   return list.map((x) => ({ value: x.id as string, label: [x.name, x.phone ?? x.sku].filter(Boolean).join(" · ") }));
 }
 
@@ -208,6 +210,7 @@ function FieldInput({ f, value, set }: { f: Field; value: any; set: (v: any) => 
   } else if (f.type === "textarea") input = <textarea rows={3} {...common} />;
   else if (f.type === "check") input = <input id={id} type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} />;
   else if (f.type === "password") input = <Password {...common} />;
+  else if (f.type === "image") return <div className={`field ${f.half ? "half" : ""}`}><ImageDrop label={`${f.label}${f.required ? " *" : ""}`} value={value} maxSide={900} onChange={set} /></div>;
   else input = <input {...common} type={f.type ?? "text"} step={f.type === "number" ? "any" : undefined} />;
   return (
     <label htmlFor={id} className={`field ${f.half ? "half" : ""} ${f.type === "check" ? "check" : ""}`}>
@@ -265,9 +268,10 @@ export function Form({ fields, initial, submit, label = "Save karein" }: { field
 }
 
 /** Button that opens a form in a dialog and closes it when the action succeeds. */
-export function Action({ button, title, fields, initial, submit, done, kind, icon }: { button: ReactNode; title: string; fields: Field[]; initial?: Record<string, any>; submit: (v: any) => Promise<unknown>; done?: string; kind?: "primary" | "ghost" | "danger" | "soft"; icon?: ReactNode }) {
+/** A button that opens a small form; `done` may depend on the result (e.g. "arzi bheji" vs "ho gaya"). */
+export function Action({ button, title, fields, initial, submit, done, kind, icon }: { button: ReactNode; title: string; fields: Field[]; initial?: Record<string, any>; submit: (v: any) => Promise<unknown>; done?: string | ((result: any) => string); kind?: "primary" | "ghost" | "danger" | "soft"; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const run = useRun();
+  const toast = useToast();
   return (
     <>
       <Btn kind={kind} onClick={() => setOpen(true)}>
@@ -276,7 +280,15 @@ export function Action({ button, title, fields, initial, submit, done, kind, ico
       </Btn>
       {open && (
         <Modal title={title} onClose={() => setOpen(false)}>
-          <Form fields={fields} initial={initial} submit={async (v) => (await run(() => submit(v), done ?? "Ho gaya")) && setOpen(false)} />
+          <Form fields={fields} initial={initial} submit={async (v) => {
+            try {
+              const r = await submit(v);
+              toast(typeof done === "function" ? done(r) : (done ?? "Ho gaya"));
+              setOpen(false);
+            } catch (e: any) {
+              toast(e.message, true);
+            }
+          }} />
         </Modal>
       )}
     </>
@@ -359,3 +371,21 @@ export const Tabs = ({ tabs, value, onChange }: { tabs: [string, string][]; valu
     ))}
   </div>
 );
+
+/** CSV, Excel and PDF of whatever list is on screen; `rows` may load more first. */
+export function ExportButtons({ name, title, rows, disabled }: { name: string; title: string; rows: () => Record<string, unknown>[] | Promise<Record<string, unknown>[]>; disabled?: boolean }) {
+  const run = useRun();
+  const go = (kind: "csv" | "xlsx" | "pdf") => run(async () => {
+    const { exportRows } = await import("@/lib/export");
+    const list = await rows();
+    if (!list.length) throw new Error("Nikalne ke liye koi record nahi");
+    exportRows(kind, name, title, list);
+  });
+  return (
+    <span className="row export" role="group" aria-label="Download">
+      <Btn kind="ghost" disabled={disabled} onClick={() => go("csv")} title="CSV (Excel / Google Sheets mein khulta hai)">CSV</Btn>
+      <Btn kind="ghost" disabled={disabled} onClick={() => go("xlsx")} title="Excel file (.xlsx)">Excel</Btn>
+      <Btn kind="ghost" disabled={disabled} onClick={() => go("pdf")} title="PDF (print window se Save as PDF)">PDF</Btn>
+    </span>
+  );
+}

@@ -47,7 +47,11 @@ export async function balances(
   } else {
     const purchases = await db.purchase.groupBy({
       by: ['supplierId'],
-      where: { tenantId, status: 'RECEIVED', deletedAt: null },
+      where: {
+        tenantId,
+        status: { in: ['RECEIVED', 'PART_RECEIVED', 'CLOSED'] },
+        deletedAt: null,
+      },
       _sum: { total: true },
     });
     for (const p of purchases) add(p.supplierId, Number(p._sum.total ?? 0));

@@ -1,12 +1,14 @@
 "use client";
 
 import { Palette } from "lucide-react";
+import { THEME_LABEL, THEMES } from "@/lib/brand";
 
-/** Switches between the two looks and remembers the choice on this device. */
+/** Steps through the looks and remembers the choice on this device. */
 export default function ThemeSwitch() {
   const flip = () => {
     const root = document.documentElement;
-    const next = root.dataset.theme === "emerald" ? "indigo" : "emerald";
+    const at = THEMES.indexOf((root.dataset.theme ?? "indigo") as any);
+    const next = THEMES[(at + 1) % THEMES.length];
     root.dataset.theme = next;
     try {
       localStorage.setItem("ksm-theme", next);
@@ -15,7 +17,7 @@ export default function ThemeSwitch() {
     }
   };
   return (
-    <button type="button" className="icon-btn" onClick={flip} aria-label="Theme badlein" title="Theme badlein: Indigo / Emerald">
+    <button type="button" className="icon-btn" onClick={flip} aria-label="Theme badlein" title={`Theme badlein: ${THEMES.map((t) => THEME_LABEL[t]).join(" / ")}`}>
       <Palette size={18} />
     </button>
   );

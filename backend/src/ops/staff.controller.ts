@@ -19,7 +19,7 @@ import { audit } from '../common/audit';
 import { type Ctx, Me, Perm, PLATFORM_ROLES, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import { ALL_MODULES, DEFAULT_ROLES, MODULES } from '../common/permissions';
-import { owned, parse, today, zs } from '../common/util';
+import { owned, parse, today, zs, parsePatch } from '../common/util';
 
 const phone = z
   .string()
@@ -144,10 +144,10 @@ export class StaffController {
   @Patch(':id')
   @Perm('staff')
   async edit(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: unknown) {
-    const b = parse(
-      userSchema.partial().extend({
-        active: z.boolean().optional(),
-        salary: zs.money.optional(),
+    const b = parsePatch(
+      userSchema.extend({
+        active: z.boolean(),
+        salary: zs.money,
       }),
       body,
     );
@@ -322,7 +322,7 @@ export class StaffController {
           .string()
           .regex(/^\d{4}-\d\d-\d\d$/)
           .default(today()),
-        status: z.enum(['PRESENT', 'ABSENT', 'HALF', 'LEAVE']),
+        status: z.enum(['PRESENT', 'LATE', 'ABSENT', 'HALF', 'LEAVE']),
       }),
       body,
     );

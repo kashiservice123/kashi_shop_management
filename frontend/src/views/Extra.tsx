@@ -52,11 +52,12 @@ export function Pack() {
   const { data, error, reload } = useData<any[]>("/delivery");
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
+  const [kg, setKg] = useState("");
   const run = useRun();
   if (!data) return <Loading error={error} />;
   const d = data.find((x) => x.id === open);
   const all = d && d.items.every((l: any) => done[l.id]);
-  const pack = async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "PACKED" }), "Pack ho gaya")) && (setOpen(null), reload());
+  const pack = async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "PACKED", weightKg: kg ? Number(kg) : undefined }), "Pack ho gaya")) && (setOpen(null), setKg(""), reload());
   return (
     <Card title="Packing">
       <DataView
@@ -79,6 +80,7 @@ export function Pack() {
               <b>× {Number(l.quantity) + Number(l.freeQty ?? 0)}</b>
             </label>
           ))}
+          <label className="field half"><span>Vajan (kg, gaadi load ke liye)</span><input type="number" min="0" step="any" value={kg} onChange={(e) => setKg(e.target.value)} /></label>
           <Btn disabled={!all} onClick={pack}>Pack ho gaya</Btn>
         </Modal>
       )}
@@ -161,6 +163,49 @@ export function Messages() {
           ]}
         />
       )}
+    </Card>
+  );
+}
+
+/** Everything to pick for open deliveries, in rack order, with the batch that expires first. */
+export function PickList() {
+  const { data, error } = useData<any[]>("/godam/picklist");
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return null;
+  return (
+    <Card title="Pick list (rack ke kram mein)" actions={<Btn kind="ghost" onClick={() => window.print()}>Print</Btn>}>
+      <ul className="list">
+        {data.map((r) => (
+          <li key={r.productId}><b>{r.rack || "-"}</b> {r.name} × <b>{r.qty} {r.unit}</b>{r.batches.length > 0 && <small> batch {r.batches.join(", ")}</small>}<small> · {r.orders.join(", ")}</small></li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** Goods brought back by drivers / delivery boys: count them into the godown. */
+export function ReturnsIn() {
+  const { data, reload } = useData<any[]>("/godam/returns");
+  if (!data?.length) return null;
+  return (
+    <Card title="Wapas aaya maal (godown mein lena hai)">
+      <ul className="list">
+        {data.map((d) => (
+          <li key={d.id}>
+            <b>{d.number}</b> {d.driver ?? ""} · {d.lines.map((l: any) => `${l.name} ${l.qty}`).join(", ")}
+            <Action kind="soft" button="Gin kar lo" title={`${d.number}: kya mila?`}
+              fields={d.lines.flatMap((l: any) => [
+                { name: `g_${l.productId}`, label: `${l.name}: achha (bataya ${l.qty})`, type: "number" as const, def: l.qty, half: true },
+                { name: `d_${l.productId}`, label: `${l.name}: kharab`, type: "number" as const, def: 0, half: true },
+              ])}
+              submit={async (v) => {
+                const r = await api(`/godam/returns/${d.id}`, { lines: d.lines.map((l: any) => ({ productId: l.productId, good: Number(v[`g_${l.productId}`]) || 0, damaged: Number(v[`d_${l.productId}`]) || 0 })) });
+                if (r.missingValue > 0) alert(`Kam mila: ₹${r.missingValue} delivery wale ke khate mein likha`);
+                reload();
+              }} />
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

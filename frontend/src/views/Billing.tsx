@@ -3,8 +3,10 @@
 import { Minus, Plus, Printer, ScanLine, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DataView } from "@/components/DataView";
-import { Action, Btn, Card, Empty, Loading, Modal, SearchBox, Stat, Table, Tag, useData, useRun, useToast } from "@/components/ui";
-import { api, date, dateTime, downloadCsv, inr, waLink } from "@/lib/api";
+import { PayLinkButton } from "@/components/PayLink";
+import { Action, Btn, Card, Empty, ExportButtons, Loading, Modal, SearchBox, Stat, Table, Tag, useData, useRun, useToast } from "@/components/ui";
+import { api, date, dateTime, inr, waLink } from "@/lib/api";
+import { withApproval } from "@/lib/approval";
 
 type Line = { key: string; productId?: string; name: string; qty: number; price: number; taxRate: number; serial?: string; serials?: string[]; unit?: string };
 
@@ -22,9 +24,11 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
       <div className="bill" id="print">
         {s.shop.logo && <img className="logo-img" src={s.shop.logo} alt="" />}
         <h3>{s.shop.name}</h3>
+        {s.shop.billTitle && <p><b>{s.shop.billTitle}</b></p>}
         {Object.keys(s.shop.legal ?? {}).length > 0 && <p>{Object.entries(s.shop.legal).map(([k, v]) => `${LEGAL[k] ?? k}: ${v}`).join(" · ")}</p>}
         <p>{[s.shop.address, s.shop.phone, s.shop.gstin && `GSTIN ${s.shop.gstin}`].filter(Boolean).join(" · ")}</p>
-        <p>{dateTime(s.createdAt)} · {s.party?.name ?? "Walk-in"} <Tag>{s.status}</Tag></p>
+        <p>{dateTime(s.createdAt)} · {s.party?.name ?? "Walk-in"} <Tag>{s.status}</Tag>{s.printCount > 0 && <b> · DUPLICATE</b>}</p>
+        {s.cancelReason && <p className="err">Cancel: {s.cancelReason}</p>}
         {(s.servedByName || s.agentName) && <p>{[s.servedByName && `Sewa: ${s.servedByName}`, s.agentName && `Agent: ${s.agentName}`].filter(Boolean).join(" · ")}</p>}
         <table>
           <tbody>
@@ -49,12 +53,16 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
         {Number(s.discount) > 0 && <p className="line"><span>Discount</span><span>−{inr(s.discount)}</span></p>}
         <p className="line big"><span>Kul</span><b>{inr(s.total)}</b></p>
         <p className="line"><span>Mila</span><span>{inr(s.paid)}</span></p>
+        {s.payments?.filter((p: any) => p.direction === "IN").length > 1 && <p className="hint">{s.payments.filter((p: any) => p.direction === "IN").map((p: any) => `${p.method} ${inr(p.amount)}`).join(" + ")}</p>}
+        {(s.pointsUsed > 0 || s.pointsEarned > 0) && <p className="hint">{s.pointsUsed > 0 && `${s.pointsUsed} points use hue. `}{s.pointsEarned > 0 && `${s.pointsEarned} naye points mile.`}</p>}
+        {s.shop.footer && <p className="hint">{s.shop.footer}</p>}
         {Number(s.returned) > 0 && <p className="line"><span>Return</span><span>{inr(s.returned)}</span></p>}
         {due > 0 && s.status !== "CANCELLED" && <p className="line err"><span>Baki</span><b>{inr(due)}</b></p>}
       </div>
       <div className="row end">
-        <Btn kind="ghost" onClick={() => window.print()}><Printer size={15} /> Print</Btn>
+        <Btn kind="ghost" onClick={async () => { await api(`/sales/${id}/print`, {}).catch(() => null); window.print(); reload(); }}><Printer size={15} /> Print</Btn>
         {s.party?.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(s.party.phone, text)}>WhatsApp</a>}
+        {due > 0 && s.status !== "CANCELLED" && <PayLinkButton saleId={s.id} phone={s.party?.phone} />}
         {s.partyId && (["EMAIL", "SMS", "WHATSAPP"] as const).map((channel) => (s.party?.[channel === "EMAIL" ? "email" : "phone"] ? (
           <Btn key={channel} kind="ghost" onClick={() => run(() => api("/comms/send", { kind: "BILL", id: s.id, channel }), "Bhej diya")}>{channel === "EMAIL" ? "Email" : channel === "SMS" ? "SMS" : "Auto WhatsApp"}</Btn>
         ) : null))}
@@ -67,16 +75,30 @@ export function Bill({ id, onClose, onChange }: { id: string; onClose: () => voi
               { name: "lineId", label: "Item", type: "select", required: true, options: returnable.map((l: any) => ({ value: l.id, label: l.name })) },
               { name: "qty", label: "Kitna", type: "number", required: true, def: 1 },
               { name: "refundMode", label: "Paisa kaise", type: "select", options: ["CASH", "UPI", "KHATA"], def: "CASH" },
+              { name: "reference", label: "UPI refund ka UTR (UPI ho to)" },
               { name: "damaged", label: "Saman kharab hai (stock mein na jode)", type: "check" },
-              { name: "reason", label: "Wajah" },
+              { name: "reason", label: "Wajah", type: "suggest", from: "/r/masters?kind=RETURN_REASON&limit=500" },
             ]}
-            submit={async (v) => (await api(`/sales/${id}/return`, { refundMode: v.refundMode, reason: v.reason, lines: [{ lineId: v.lineId, qty: v.qty, damaged: v.damaged }] }), reload(), onChange?.())}
+            submit={async (v) => {
+              const mine = await api<any[]>("/approvals?status=APPROVED").catch(() => []);
+              const approvalId = mine.find((a) => a.type === "RETURN" && a.refId === id)?.id;
+              const res = await withApproval(() => api(`/sales/${id}/return`, { refundMode: v.refundMode, reference: v.reference, reason: v.reason, approvalId, lines: [{ lineId: v.lineId, qty: v.qty, damaged: v.damaged }] }), { refId: id });
+              if (res === "ASKED") alert("Return ki arzi bhej di. Approve hone par dobara Return dabayein.");
+              reload(), onChange?.();
+            }}
           />
         )}
         {s.status !== "CANCELLED" && (
-          <Btn kind="danger" onClick={async () => confirm("Bill cancel karein? Stock wapas jud jayega.") && (await run(() => api(`/sales/${id}/cancel`, {}), "Bill cancel")) && (reload(), onChange?.())}>
-            Cancel bill
-          </Btn>
+          <Action kind="danger" button="Cancel bill" title={`${s.number} cancel karein? Stock wapas jud jayega.`}
+            fields={[{ name: "reason", label: "Cancel ki wajah", type: "suggest", from: "/r/masters?kind=CANCEL_REASON&limit=500", required: true }]}
+            done={(r) => (r?.pending ? "Cancel ki arzi malik / manager ko bhej di" : "Bill cancel")}
+            submit={async (v) => {
+              const r = await api(`/sales/${id}/cancel`, { reason: v.reason });
+              reload();
+              onChange?.();
+              return r;
+            }}
+          />
         )}
       </div>
     </Modal>
@@ -93,6 +115,12 @@ export function Pos({ table }: { table?: boolean }) {
   const [discount, setDiscount] = useState("");
   const [method, setMethod] = useState("CASH");
   const [paid, setPaid] = useState("");
+  const [mixCash, setMixCash] = useState("");
+  const [mixUpi, setMixUpi] = useState("");
+  const [mixRef, setMixRef] = useState("");
+  const [points, setPoints] = useState("");
+  const [needOtp, setNeedOtp] = useState(false);
+  const [otp, setOtp] = useState("");
   const [emiMonths, setEmiMonths] = useState("");
   const [address, setAddress] = useState("");
   const [tableNo, setTableNo] = useState("");
@@ -106,6 +134,20 @@ export function Pos({ table }: { table?: boolean }) {
   const [doctor, setDoctor] = useState("");
   const toast = useToast();
   const run = useRun();
+  const { data: held, reload: reloadHeld } = useData<any[]>("/shifts/held");
+  const { data: shift } = useData<any>("/shifts/current");
+
+  async function hold() {
+    const label = prompt("Kiska bill? (naam ya table)", party?.name ?? "");
+    if (!label) return;
+    if (await run(() => api("/shifts/held", { label, payload: { cart, partyId, discount, method } }), "Bill hold par")) setCart([]), setParty(""), setDiscount(""), reloadHeld();
+  }
+  async function resume(h: any) {
+    if (cart.length && !confirm("Abhi wala cart hata kar hold bill kholein?")) return;
+    setCart(h.payload.cart ?? []), setParty(h.payload.partyId ?? ""), setDiscount(h.payload.discount ?? ""), setMethod(h.payload.method ?? "CASH");
+    await api(`/shifts/held/${h.id}`, undefined, "DELETE").catch(() => null);
+    reloadHeld();
+  }
 
   const party = customers?.items.find((c: any) => c.id === partyId);
   const wholesale = party && ["WHOLESALE", "AGENCY"].includes(party.kind);
@@ -142,12 +184,18 @@ export function Pos({ table }: { table?: boolean }) {
   const sub = cart.reduce((t, l) => t + l.qty * l.price, 0);
   const tax = cart.reduce((t, l) => t + (l.qty * l.price * (1 - pct / 100) * l.taxRate) / 100, 0);
   const total = Math.round(sub * (1 - pct / 100) + tax);
+  const customerPoints = Number(customers?.items.find((c: any) => c.id === partyId)?.points ?? 0);
   const set = (key: string, patch: Partial<Line>) => setCart((c) => c.map((l) => (l.key === key ? { ...l, ...patch } : l)));
 
   async function save() {
     setBusy(true);
-    await run(async () => {
-      const sale = await api("/sales", {
+    let asked = false;
+    const done = await run(async () => {
+     try {
+      const lines = cart.map(({ productId, name, qty, price, taxRate, serial }) => ({ productId, name, qty, price, taxRate, serial }));
+      const cheap = cart.find((l) => l.productId && l.price < priceOf(stock?.find((p) => p.id === l.productId) ?? { sellingPrice: 0 }));
+      const sale = await withApproval((approvalIds) => api("/sales", {
+        approvalIds,
         partyId: partyId || null,
         channel: table ? "TABLE" : "COUNTER",
         tableNo: tableNo || null,
@@ -155,21 +203,36 @@ export function Pos({ table }: { table?: boolean }) {
         agentId: agentId || null,
         rx: patient ? { patient, doctor } : undefined,
         discount: pct,
-        method,
-        paid: method === "CREDIT" ? 0 : paid === "" ? undefined : Number(paid),
+        method: method === "MIX" ? "CASH" : method,
+        paid: method === "CREDIT" || method === "MIX" ? undefined : paid === "" ? undefined : Number(paid),
+        payments: method === "MIX" ? [{ method: "CASH", amount: Number(mixCash) || 0 }, { method: "UPI", amount: Number(mixUpi) || 0, reference: mixRef || null }] : undefined,
+        redeemPoints: Number(points) || 0,
+        creditOtp: otp || undefined,
         emi: emiMonths ? { months: Number(emiMonths), downPayment: Number(paid) || 0 } : undefined,
         delivery: address ? { address } : undefined,
-        lines: cart.map(({ productId, name, qty, price, taxRate, serial }) => ({ productId, name, qty, price, taxRate, serial })),
-      });
-      setCart([]), setPaid(""), setDiscount(""), setEmiMonths(""), setAddress(""), setTableNo(""), setPatient(""), setDoctor(""), setAgent("");
+        lines,
+      }), { payload: cheap?.productId ? { productId: cheap.productId } : undefined });
+      if (sale === "ASKED") return void (asked = true);
+      setCart([]), setPaid(""), setMixCash(""), setMixUpi(""), setMixRef(""), setPoints(""), setDiscount(""), setEmiMonths(""), setAddress(""), setTableNo(""), setPatient(""), setDoctor(""), setAgent("");
       setBill(sale.id);
+      if (method === "MIX") setMethod("CASH");
       reload();
-    }, "Bill ban gaya");
+      // points and udhaar shown next to the customer change with every bill
+      if (partyId) reloadCustomers();
+      setNeedOtp(false), setOtp("");
+     } catch (e: any) {
+      // the shop wants the customer's OTP before udhaar: show the box for it
+      if (e?.data?.needsOtp) setNeedOtp(true);
+      throw e;
+     }
+    });
+    if (done) toast(asked ? "Approval ki arzi bhej di. Approve hone par dobara 'Bill banao' dabayein." : "Bill ban gaya");
     setBusy(false);
   }
 
   return (
     <div className="pos">
+      {shift?.required && !shift.shift && <p className="ribbon">Bill se pehle Galla screen par shift kholein.</p>}
       <Card title="Item chunein" actions={
         <Action kind="ghost" button="Custom item" title="Custom item / service" fields={[{ name: "name", label: "Naam", required: true }, { name: "qty", label: "Kitna", type: "number", required: true, def: 1, half: true }, { name: "price", label: "Daam ₹", type: "number", required: true, half: true }, { name: "taxRate", label: "GST %", type: "number", def: 0, half: true }]} submit={async (v) => setCart((c) => [...c, { key: `x${Date.now()}`, name: v.name, qty: v.qty, price: v.price, taxRate: v.taxRate ?? 0 }])} done="Cart mein juda" />
       }>
@@ -233,11 +296,27 @@ export function Pos({ table }: { table?: boolean }) {
           </div>
           <label className="field half"><span>Mode</span>
             <select value={method} onChange={(e) => setMethod(e.target.value)}>
-              {["CASH", "UPI", "CARD", "BANK", "CHEQUE", "CREDIT"].map((m) => <option key={m} value={m}>{m === "CREDIT" ? "UDHAAR" : m}</option>)}
+              {["CASH", "UPI", "CARD", "BANK", "CHEQUE", "CREDIT", "MIX"].map((m) => <option key={m} value={m}>{m === "CREDIT" ? "UDHAAR" : m === "MIX" ? "CASH + UPI" : m}</option>)}
             </select>
           </label>
+          {method === "MIX" && (
+            <>
+              <label className="field half"><span>Cash ₹</span><input type="number" min="0" value={mixCash} onChange={(e) => setMixCash(e.target.value)} /></label>
+              <label className="field half"><span>UPI ₹</span><input type="number" min="0" value={mixUpi} placeholder={String(Math.max(0, total - (Number(mixCash) || 0)))} onChange={(e) => setMixUpi(e.target.value)} /></label>
+              <label className="field half"><span>UPI ka UTR</span><input value={mixRef} onChange={(e) => setMixRef(e.target.value)} /></label>
+            </>
+          )}
+          {needOtp && partyId && (
+            <>
+              <div className="field half end">
+                <Btn kind="soft" onClick={() => run(async () => { const r = await api("/sales/credit-otp", { partyId, amount: Math.max(1, total - (Number(paid) || 0)) }); toast(`OTP ${r.to} par bheja`); })}>Customer ko OTP bhejo</Btn>
+              </div>
+              <label className="field half"><span>Customer ka OTP</span><input inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value)} /></label>
+            </>
+          )}
+          {customerPoints > 0 && <label className="field half"><span>Points use karein ({customerPoints} hain)</span><input type="number" min="0" max={customerPoints} value={points} onChange={(e) => setPoints(e.target.value)} /></label>}
           <label className="field half"><span>Discount %</span><input type="number" min="0" max="100" value={discount} onChange={(e) => setDiscount(e.target.value)} /></label>
-          {method !== "CREDIT" && <label className="field half"><span>{emiMonths ? "Down payment ₹" : "Abhi mila ₹"}</span><input type="number" min="0" value={paid} placeholder={emiMonths ? "0" : String(total)} onChange={(e) => setPaid(e.target.value)} /></label>}
+          {method !== "CREDIT" && method !== "MIX" && <label className="field half"><span>{emiMonths ? "Down payment ₹" : "Abhi mila ₹"}</span><input type="number" min="0" value={paid} placeholder={emiMonths ? "0" : String(total)} onChange={(e) => setPaid(e.target.value)} /></label>}
           <label className="field half"><span>EMI (mahine)</span><input type="number" min="2" max="60" value={emiMonths} placeholder="nahi" onChange={(e) => setEmiMonths(e.target.value)} /></label>
           {table && <label className="field half"><span>Table no.</span><input value={tableNo} onChange={(e) => setTableNo(e.target.value)} /></label>}
           {!!staff?.length && (
@@ -268,9 +347,56 @@ export function Pos({ table }: { table?: boolean }) {
         <p className="line"><span>GST</span><span>{inr(tax)}</span></p>
         <p className="line big"><span>Kul</span><b>{inr(total)}</b></p>
         <Btn busy={busy} disabled={!cart.length || cart.some((l) => !(l.qty > 0)) || (needRx && !patient.trim())} onClick={save} className="block">Bill banao</Btn>
+        <div className="row">
+          <Btn kind="ghost" disabled={!cart.length} onClick={hold}>Hold karo</Btn>
+          <Btn kind="ghost" disabled={!cart.length} onClick={() => run(async () => {
+            const q = await api("/quotes", { partyId: partyId || null, discount: pct, lines: cart.map((l) => ({ productId: l.productId, name: l.productId ? undefined : l.name, qty: l.qty, price: l.price, taxRate: l.taxRate })) });
+            setCart([]);
+            toast(`Quotation ${q.number} ban gayi (${inr(q.total)}). Sab bill > Quotation mein dekhein.`);
+          })}>Quotation</Btn>
+          {!!held?.length && (
+            <select aria-label="Hold bill kholein" value="" onChange={(e) => { const h = held.find((x) => x.id === e.target.value); if (h) void resume(h); }}>
+              <option value="">Hold bill ({held.length})</option>
+              {held.map((h) => <option key={h.id} value={h.id}>{h.label} · {dateTime(h.createdAt)}</option>)}
+            </select>
+          )}
+        </div>
       </Card>
       {bill && <Bill id={bill} onClose={() => setBill(null)} onChange={reload} />}
     </div>
+  );
+}
+
+/** Estimates given to customers; one tap turns an open one into a bill at the quoted price. */
+export function Quotes() {
+  const { data, error, reload } = useData<any[]>("/quotes");
+  const [bill, setBill] = useState<string | null>(null);
+  if (!data) return <Loading error={error} />;
+  return (
+    <Card title="Quotation / andaza">
+      <DataView name="quotes" rows={data} reload={reload} status={(q) => q.status} search={(q) => `${q.number} ${q.name ?? ""} ${q.phone ?? ""}`}
+        columns={[
+          { key: "number", label: "No." },
+          { key: "name", label: "Kiske liye", render: (q: any) => <>{q.name ?? "Walk-in"}<small>{q.phone}</small></> },
+          { key: "total", label: "Rakam", num: true, render: (q: any) => inr(q.total) },
+          { key: "validTill", label: "Kab tak", render: (q: any) => date(q.validTill) },
+          { key: "status", label: "Status", render: (q: any) => <Tag>{q.status}</Tag> },
+        ]}
+        actions={(q: any) => (
+          <>
+            {q.phone && <a className="btn ghost" target="_blank" rel="noreferrer" href={waLink(q.phone, `Quotation ${q.number}\n${(q.lines as any[]).map((l) => `${l.name} x ${l.qty} = ₹${l.total}`).join("\n")}\nKul ₹${q.total} (${date(q.validTill)} tak)`)}>WhatsApp</a>}
+            {q.status === "OPEN" && (
+              <Action button="Bill banao" title={`${q.number}: bill banayein (${inr(q.total)})`}
+                fields={[{ name: "method", label: "Paisa kaise", type: "select", options: q.partyId ? ["CASH", "UPI", "CARD", "CREDIT"] : ["CASH", "UPI", "CARD"], def: "CASH", required: true }]}
+                done={(s) => (s === "ASKED" ? "Approval ki arzi bhej di" : "Bill ban gaya")}
+                submit={async (v) => { const s = await withApproval((approvalIds) => api(`/quotes/${q.id}/convert`, { method: v.method, approvalIds })); if (s !== "ASKED") setBill(s.id); reload(); return s; }} />
+            )}
+            {q.saleId && <Btn kind="ghost" onClick={() => setBill(q.saleId)}>Bill dekho</Btn>}
+          </>
+        )}
+      />
+      {bill && <Bill id={bill} onClose={() => setBill(null)} onChange={reload} />}
+    </Card>
   );
 }
 
@@ -302,7 +428,7 @@ export function Bills({ returns }: { returns?: boolean }) {
     refresh();
   };
   return (
-    <Card title={returns ? "Return: bill chunein" : "Sab bill"} actions={data && <Btn kind="ghost" onClick={() => downloadCsv("bills", data.items.filter((s: any) => !selected.length || selected.includes(s.id)).map(row))}>CSV</Btn>}>
+    <Card title={returns ? "Return: bill chunein" : "Sab bill"} actions={data && <ExportButtons name="bills" title={returns ? "Return" : "Sab bill"} rows={() => data.items.filter((s: any) => !selected.length || selected.includes(s.id)).map(row)} />}>
       {sum && (
         <div className="stats mini">
           <Stat label="Sab bill" value={sum.count} active={!status} onClick={() => pick("")} />

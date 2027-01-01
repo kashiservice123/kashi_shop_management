@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MASTER_KINDS } from '../common/masters';
 import { zs } from '../common/util';
 
 export type Resource = {
@@ -17,6 +18,7 @@ export type Resource = {
   noCreate?: boolean;
   bulk?: string[]; // fields that may be set on many records at once
   sums?: string[]; // money / quantity totals shown above the list
+  remember?: Record<string, string>; // field (or attributes.x) -> master list it is added to
 };
 
 const o = z.object;
@@ -35,7 +37,11 @@ const party = o({
   kind: z.enum(['RETAIL', 'WHOLESALE', 'AGENCY', 'BUSINESS']).optional(),
   name: text,
   phone: opt,
-  email: opt,
+  // empty is fine; anything typed has to be a real-looking email
+  email: z
+    .union([z.literal(''), z.string().trim().toLowerCase().email().max(200)])
+    .nullish()
+    .transform((v) => v || null),
   address: opt,
   gstin: opt,
   route: opt,
@@ -61,6 +67,13 @@ export const RESOURCES: Record<string, Resource> = {
       lat,
       lng,
       isMain: flag.optional(),
+      // each branch can number its own bills, e.g. SHP1-1001
+      billPrefix: z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9]{1,8}$/, 'sirf A-Z aur 0-9, 8 akshar tak')
+        .nullish(),
     }),
   },
   warehouses: {
@@ -112,6 +125,11 @@ export const RESOURCES: Record<string, Resource> = {
     }),
   },
   products: {
+    remember: {
+      category: 'CATEGORY',
+      unit: 'UNIT',
+      'attributes.brand': 'BRAND',
+    },
     bulk: ['category', 'condition', 'unit', 'taxRate', 'reorderAt', 'rack'],
     model: 'product',
     perm: ['products'],
@@ -166,9 +184,16 @@ export const RESOURCES: Record<string, Resource> = {
         .optional(),
       makingPercent: num.max(100).nullish(),
       notes: opt,
+      // nobody but the owner sells below this
+      minPrice: money.optional(),
+      weightKg: num.max(100000).nullish(),
+      // e.g. 1 case = 24 pcs; purchase and stock screens convert by themselves
+      packSize: num.max(100000).nullish(),
+      packUnit: z.string().trim().max(20).nullish(),
     }),
   },
   customers: {
+    remember: { route: 'ROUTE' },
     bulk: ['kind', 'route', 'creditLimit'],
     sums: ['creditLimit', 'openingBalance'],
     model: 'party',
@@ -245,6 +270,7 @@ export const RESOURCES: Record<string, Resource> = {
     }),
   },
   expenses: {
+    remember: { category: 'EXPENSE' },
     bulk: ['category', 'method'],
     sums: ['amount'],
     model: 'expense',
@@ -363,6 +389,8 @@ export const RESOURCES: Record<string, Resource> = {
       status: z.enum(['ACTIVE', 'REPAIR', 'OFF']).optional(),
       insuranceUntil: when,
       serviceAt: when,
+      pucUntil: when,
+      capacityKg: num.max(100000).nullish(),
     }),
   },
   masters: {
@@ -374,7 +402,7 @@ export const RESOURCES: Record<string, Resource> = {
     bulk: ['active'],
     sort: 'name',
     schema: o({
-      kind: z.enum(['CATEGORY', 'UNIT', 'EXPENSE', 'ROUTE']),
+      kind: z.enum(MASTER_KINDS),
       name: text,
       active: flag.optional(),
     }),

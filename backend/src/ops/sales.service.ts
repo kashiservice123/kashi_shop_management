@@ -25,7 +25,10 @@ import {
   takeStock,
   warnLow,
 } from './stock.service';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { checkCanTake } from './carrier.util';
+import { limitFor, shopSettings } from '../common/settings';
+import { DECIDERS, NeedsApproval, useApproval } from './approval.util';
 
 const lineSchema = z.object({
   productId: zs.id.optional(),
@@ -46,12 +49,29 @@ export const saleSchema = z.object({
   discount: z.coerce.number().min(0).max(100).default(0),
   paid: zs.money.optional(),
   method: zs.method,
+  /** one bill paid several ways, e.g. part cash and part UPI */
+  payments: z
+    .array(
+      z.object({
+        method: z.enum(['CASH', 'UPI', 'CARD', 'BANK', 'CHEQUE']),
+        amount: zs.money,
+        reference: z.string().trim().max(100).nullish(),
+      }),
+    )
+    .max(5)
+    .optional(),
+  /** the code the customer got on their phone, when the shop asks for it before udhaar */
+  creditOtp: z.string().trim().max(10).optional(),
+  /** loyalty points the customer spends on this bill */
+  redeemPoints: z.coerce.number().int().min(0).max(1e7).default(0),
   notes: zs.opt,
   tableNo: zs.opt,
   servedById: zs.id.nullish(),
   agentId: zs.id.nullish(),
   rx: z.object({ patient: zs.text, doctor: zs.opt, phone: zs.opt }).optional(),
   dueDate: zs.date.nullish(),
+  /** approvals given for a big discount, a lower price or udhaar on this bill */
+  approvalIds: z.array(zs.id).max(5).default([]),
   emi: z
     .object({
       months: z.coerce.number().int().min(2).max(60),
@@ -96,7 +116,49 @@ export class SalesService {
         OR: [{ validTill: null }, { validTill: { gte: new Date() } }],
       },
     });
-    const canSetPrice = ['OWNER', 'MANAGER'].includes(ctx.role);
+    const canSetPrice = DECIDERS.includes(ctx.role);
+    const rules = await shopSettings(tx, t);
+    const limit = limitFor(rules, ctx.role);
+    // approvals are spent at most once each, whichever check needs them
+    const spare = [...input.approvalIds];
+    const approved = async (
+      type: 'DISCOUNT' | 'CREDIT' | 'PRICE',
+      enough: (a: { amount: number; payload: any }) => boolean,
+    ) => {
+      for (const id of spare) {
+        const a = await tx.approval.findFirst({
+          where: { id, tenantId: t, type, status: 'APPROVED' },
+        });
+        if (a && enough({ amount: Number(a.amount), payload: a.payload })) {
+          await useApproval(tx, ctx, id, type, () => true);
+          spare.splice(spare.indexOf(id), 1);
+          return true;
+        }
+      }
+      return false;
+    };
+    if (
+      input.discount > limit.discountPct &&
+      !(await approved('DISCOUNT', (a) => a.amount >= input.discount))
+    )
+      throw new NeedsApproval(
+        'DISCOUNT',
+        `Aap ${limit.discountPct}% tak discount de sakte hain. ${input.discount}% ke liye approval maangein.`,
+        input.discount,
+      );
+    if (rules.requireShift && !canSetPrice) {
+      const shift = await tx.shift.findFirst({
+        where: { tenantId: t, userId: ctx.userId, status: 'OPEN' },
+      });
+      if (!shift)
+        throw new BadRequestException(
+          'Pehle shift kholein (Galla > Shift kholo), phir bill banayein',
+        );
+    }
+    const openShift = await tx.shift.findFirst({
+      where: { tenantId: t, userId: ctx.userId, status: 'OPEN' },
+      select: { id: true },
+    });
     const served = input.servedById
       ? await owned(tx, 'user', t, input.servedById)
       : null;
@@ -104,10 +166,17 @@ export class SalesService {
       ? await owned(tx, 'agent', t, input.agentId)
       : null;
 
+    // a branch with its own series numbers its bills separately (SHP1-1001, SHP2-1001 ...)
+    const branch = warehouse?.branchId
+      ? await tx.branch.findUnique({
+          where: { id: warehouse.branchId },
+          select: { billPrefix: true },
+        })
+      : null;
     const sale = await tx.sale.create({
       data: {
         tenantId: t,
-        number: await nextNumber(tx, t, 'INV'),
+        number: await nextNumber(tx, t, branch?.billPrefix || 'INV'),
         partyId: party?.id,
         userId: ctx.userId,
         servedById: served?.id ?? ctx.userId,
@@ -117,6 +186,7 @@ export class SalesService {
         notes: input.notes,
         tableNo: input.tableNo,
         dueDate: input.dueDate,
+        shiftId: openShift?.id,
         kitchenStatus: input.channel === 'TABLE' ? 'NEW' : null,
       },
     });
@@ -141,11 +211,34 @@ export class SalesService {
         ? Number(wholesale ? p.wholesalePrice : p.sellingPrice)
         : l.price!;
       const price = l.price ?? list;
-      if (p && !canSetPrice && price < list)
+      if (
+        p &&
+        Number(p.minPrice) > 0 &&
+        price < Number(p.minPrice) &&
+        ctx.role !== 'OWNER'
+      )
         throw new ForbiddenException(
-          `${p.name}: daam kam karne ke liye manager chahiye`,
+          `${p.name}: kam se kam ₹${Number(p.minPrice)} mein hi bik sakta hai`,
         );
-      const rate = l.taxRate ?? Number(p?.taxRate ?? 0);
+      if (
+        p &&
+        !canSetPrice &&
+        price < list &&
+        !(await approved(
+          'PRICE',
+          (a) => a.payload?.productId === p.id && price >= a.amount,
+        ))
+      )
+        throw new NeedsApproval(
+          'PRICE',
+          `${p.name}: daam kam karne ke liye approval chahiye`,
+          price,
+        );
+      // a composition dealer may not charge GST on the bill
+      const rate =
+        rules.gstScheme === 'COMPOSITION'
+          ? 0
+          : (l.taxRate ?? Number(p?.taxRate ?? 0));
       const scheme = schemes.find((s) => s.productId === p?.id);
       const freeQty = scheme
         ? Math.floor(l.qty / Number(scheme.buyQty)) * Number(scheme.freeQty)
@@ -242,29 +335,71 @@ export class SalesService {
         },
       });
 
-    const discount = r2((subtotal * input.discount) / 100);
-    const total = Math.round(subtotal - discount + gross);
+    let discount = r2((subtotal * input.discount) / 100);
+    // loyalty points spent come off the bill like a discount
+    let pointsUsed = 0;
+    if (input.redeemPoints > 0) {
+      if (!party)
+        throw new BadRequestException('Points ke liye customer chunein');
+      if (input.redeemPoints > party.points)
+        throw new BadRequestException(
+          `${party.name} ke paas sirf ${party.points} points hain`,
+        );
+      const worth = rules.loyaltyPointValue;
+      const room = Math.max(0, subtotal - discount + gross);
+      pointsUsed = Math.min(input.redeemPoints, Math.floor(room / worth));
+      discount = r2(discount + pointsUsed * worth);
+    }
+    const total = Math.max(0, Math.round(subtotal - discount + gross));
+    const split = input.payments?.filter((x) => x.amount > 0) ?? [];
+    const splitSum = r2(split.reduce((a, x) => a + x.amount, 0));
+    if (split.length && splitSum > total)
+      throw new BadRequestException(
+        `Payment ₹${splitSum} bill ₹${total} se zyada hai`,
+      );
     const paidNow = input.emi
       ? input.emi.downPayment
-      : (input.paid ?? (input.method === 'CREDIT' ? 0 : total));
+      : split.length
+        ? splitSum
+        : (input.paid ?? (input.method === 'CREDIT' ? 0 : total));
     const paid =
-      input.method === 'CREDIT' && !input.emi
+      input.method === 'CREDIT' && !input.emi && !split.length
         ? 0
         : r2(Math.min(paidNow, total));
     const due = r2(total - paid);
     if (due > 0) {
       if (!party)
         throw new BadRequestException('Udhaar ya EMI ke liye customer chunein');
-      const limit = Number(party.creditLimit);
-      if (!input.emi && limit > 0 && !canSetPrice) {
+      const creditLimit = Number(party.creditLimit);
+      let over = false;
+      if (!input.emi && creditLimit > 0 && !canSetPrice) {
         const now =
           (await balances(tx, t, 'CUSTOMER', [party.id])).get(party.id) ?? 0;
         // the new sale row is still zero, so `now` is the balance before this bill
-        if (now + due > limit)
-          throw new ForbiddenException(
-            `Udhaar limit ₹${limit} paar ho jayegi. Manager se bill banwayein.`,
-          );
+        over = now + due > creditLimit;
       }
+      const allowed = limit.credit && !over;
+      if (!allowed && ctx.role === 'CUSTOMER')
+        throw new ForbiddenException(
+          `Aapki udhaar limit ₹${creditLimit} paar ho rahi hai. Dukaan se baat karein.`,
+        );
+      // the customer agrees to the udhaar with a code sent to their own phone
+      if (rules.creditOtp && ctx.role !== 'CUSTOMER' && !input.emi) {
+        if (!party.phone) {
+          if (!canSetPrice)
+            throw new BadRequestException(
+              'Is customer ka mobile nahi hai, OTP nahi ja sakta. Malik / manager hi udhaar de sakte hain.',
+            );
+        } else await checkCreditOtp(tx, t, party.id, due, input.creditOtp);
+      }
+      if (!allowed && !(await approved('CREDIT', (a) => a.amount >= due)))
+        throw new NeedsApproval(
+          'CREDIT',
+          over
+            ? `Udhaar limit ₹${creditLimit} paar ho jayegi. ₹${due} udhaar ke liye approval maangein.`
+            : `Aap udhaar nahi de sakte. ₹${due} udhaar ke liye approval maangein.`,
+          due,
+        );
     }
     await tx.sale.update({
       where: { id: sale.id },
@@ -282,7 +417,20 @@ export class SalesService {
         status: saleStatus(total, 0, paid),
       },
     });
-    if (paid > 0) {
+    if (split.length) {
+      for (const x of split)
+        await tx.payment.create({
+          data: {
+            tenantId: t,
+            partyId: party?.id,
+            saleId: sale.id,
+            amount: x.amount,
+            method: x.method,
+            reference: x.reference ?? null,
+            userId: ctx.userId,
+          },
+        });
+    } else if (paid > 0) {
       const method = input.method === 'CREDIT' ? 'CASH' : input.method;
       await tx.payment.create({
         data: {
@@ -293,6 +441,21 @@ export class SalesService {
           method,
           userId: ctx.userId,
         },
+      });
+    }
+    // loyalty: points spent leave the customer, points earned on this bill arrive
+    const pointsEarned =
+      party && rules.loyaltyEarnPer > 0 && ctx.role !== 'CUSTOMER'
+        ? Math.floor(total / rules.loyaltyEarnPer)
+        : 0;
+    if (party && (pointsUsed || pointsEarned)) {
+      await tx.party.update({
+        where: { id: party.id },
+        data: { points: { increment: pointsEarned - pointsUsed } },
+      });
+      await tx.sale.update({
+        where: { id: sale.id },
+        data: { pointsUsed, pointsEarned },
       });
     }
 
@@ -359,7 +522,7 @@ export class SalesService {
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
     });
-    if (d.driverId) await owned(tx, 'user', ctx.tenantId, d.driverId);
+    if (d.driverId) await checkCanTake(tx, ctx.tenantId, d.driverId);
     if (
       !d.force &&
       tenant.lat != null &&
@@ -373,9 +536,30 @@ export class SalesService {
           `Ye pata ${km} km door hai, delivery radius ${tenant.deliveryRadiusKm} km hai`,
         );
     }
+    // load weight for trip planning, from the products' own weight
+    let weightKg: number | null = null;
+    if (d.saleId) {
+      const lines = await tx.saleLine.findMany({
+        where: { saleId: d.saleId, productId: { not: null } },
+        select: { productId: true, quantity: true, freeQty: true },
+      });
+      const kg = await tx.product.findMany({
+        where: { id: { in: lines.map((l) => l.productId!) } },
+        select: { id: true, weightKg: true },
+      });
+      const total = lines.reduce(
+        (w, l) =>
+          w +
+          (kg.find((p) => p.id === l.productId)?.weightKg ?? 0) *
+            (Number(l.quantity) + Number(l.freeQty)),
+        0,
+      );
+      weightKg = total > 0 ? r2(total) : null;
+    }
     return tx.delivery.create({
       data: {
         tenantId: ctx.tenantId,
+        weightKg,
         number: await nextNumber(tx, ctx.tenantId, 'DLV'),
         saleId: d.saleId,
         partyId: d.partyId,
@@ -397,9 +581,34 @@ export class SalesService {
   cancel(ctx: Ctx, id: string, reason?: string) {
     return this.db.$transaction(async (tx) => {
       const sale = await owned(tx, 'sale', ctx.tenantId, id);
+      const ist = (d: Date) =>
+        new Date(d.getTime() + 19_800_000).toISOString().slice(0, 10);
+      // a bill in a month whose GST may already be filed is undone with a return (credit note)
+      if (ist(sale.createdAt).slice(0, 7) !== ist(new Date()).slice(0, 7))
+        throw new BadRequestException(
+          'Pichhle mahine ka bill cancel nahi hota. Return karke credit note banayein.',
+        );
+      if (ctx.role !== 'OWNER') {
+        const closed = await tx.cashClose.findUnique({
+          where: {
+            tenantId_date: {
+              tenantId: ctx.tenantId,
+              date: ist(sale.createdAt),
+            },
+          },
+        });
+        if (closed)
+          throw new ForbiddenException(
+            'Is din ka galla band ho chuka. Ye bill sirf malik cancel kar sakta hai.',
+          );
+      }
       const claim = await tx.sale.updateMany({
         where: { id, status: { not: 'CANCELLED' } },
-        data: { status: 'CANCELLED', cancelledAt: new Date() },
+        data: {
+          status: 'CANCELLED',
+          cancelledAt: new Date(),
+          cancelReason: reason,
+        },
       });
       if (!claim.count)
         throw new BadRequestException('Bill pehle hi cancel hai');
@@ -417,24 +626,47 @@ export class SalesService {
       const pays = await tx.payment.findMany({
         where: { tenantId: ctx.tenantId, saleId: id },
       });
-      const net = r2(
-        pays.reduce(
-          (s, p) => s + (p.direction === 'IN' ? 1 : -1) * Number(p.amount),
-          0,
-        ),
-      );
-      if (net > 0)
+      // refunded the same way it came in (cash back from the drawer only for the cash part)
+      const byMethod = new Map<string, number>();
+      for (const p of pays)
+        byMethod.set(
+          p.method,
+          r2(
+            (byMethod.get(p.method) ?? 0) +
+              (p.direction === 'IN' ? 1 : -1) * Number(p.amount),
+          ),
+        );
+      let net = 0;
+      for (const [method, amount] of byMethod) {
+        if (amount <= 0) continue;
+        net = r2(net + amount);
         await tx.payment.create({
           data: {
             tenantId: ctx.tenantId,
             partyId: sale.partyId,
             saleId: id,
             direction: 'OUT',
-            amount: net,
+            amount,
+            method,
             note: 'Bill cancel',
             userId: ctx.userId,
           },
         });
+      }
+      if (sale.partyId && (sale.pointsUsed || sale.pointsEarned)) {
+        const party = await tx.party.findUniqueOrThrow({
+          where: { id: sale.partyId },
+        });
+        await tx.party.update({
+          where: { id: sale.partyId },
+          data: {
+            points: Math.max(
+              0,
+              party.points + sale.pointsUsed - sale.pointsEarned,
+            ),
+          },
+        });
+      }
       // khata money that had been set against this bill now settles the customer's other bills
       const freed = r2(Number(sale.paid) - net);
       if (freed > 0 && sale.partyId)
@@ -499,7 +731,13 @@ export class SalesService {
       });
   }
 
-  giveBack(ctx: Ctx, saleId: string, body: unknown) {
+  /** `system` is for goods a delivery brought back: no counter limits apply. */
+  giveBack(
+    ctx: Ctx,
+    saleId: string,
+    body: unknown,
+    opts: { system?: boolean } = {},
+  ) {
     const input = parse(
       z.object({
         lines: z
@@ -513,9 +751,15 @@ export class SalesService {
           .min(1),
         refundMode: z.enum(['CASH', 'UPI', 'KHATA']).default('CASH'),
         reason: zs.opt,
+        reference: zs.opt,
+        approvalId: zs.id.nullish(),
       }),
       body,
     );
+    if (input.refundMode === 'UPI' && !input.reference)
+      throw new BadRequestException(
+        'UPI refund ka reference / UTR number likhein',
+      );
     return this.db.$transaction(async (tx) => {
       const sale = await owned(tx, 'sale', ctx.tenantId, saleId);
       if (sale.status === 'CANCELLED')
@@ -549,6 +793,30 @@ export class SalesService {
           await this.restock(tx, ctx, sale, line, r.qty, 'RETURN');
         done.push({ ...r, name: line.name });
       }
+      // big returns and returns after the window need a manager's yes
+      const rules = await shopSettings(tx, ctx.tenantId);
+      const limit = limitFor(rules, ctx.role);
+      const age = (Date.now() - sale.createdAt.getTime()) / 86_400_000;
+      const late = rules.returnWindowDays > 0 && age > rules.returnWindowDays;
+      if (
+        !opts.system &&
+        (late || amount > limit.returnMax) &&
+        !DECIDERS.includes(ctx.role) &&
+        !(await useApproval(
+          tx,
+          ctx,
+          input.approvalId,
+          'RETURN',
+          (a) => a.refId === saleId && a.amount >= amount,
+        ))
+      )
+        throw new NeedsApproval(
+          'RETURN',
+          late
+            ? `Return ${rules.returnWindowDays} din ke andar hi. Approval maangein.`
+            : `Aap ₹${limit.returnMax} tak return le sakte hain. ₹${amount} ke liye approval maangein.`,
+          amount,
+        );
       const returned = r2(Number(sale.returned) + amount);
       let paid = Number(sale.paid);
       // never hand back cash that was not received
@@ -571,6 +839,7 @@ export class SalesService {
             direction: 'OUT',
             amount: refund,
             method: input.refundMode,
+            reference: input.reference,
             note: 'Return',
             userId: ctx.userId,
           },
@@ -633,5 +902,48 @@ export class SalesService {
       },
     });
     await allocate(tx, ctx.tenantId, p.partyId, p.amount, p.saleId);
+  }
+}
+
+export const otpHash = (tenantId: string, partyId: string, code: string) =>
+  createHash('sha256').update(`${tenantId}:${partyId}:${code}`).digest('hex');
+
+/** Checks the customer's udhaar code: right code, not old, amount covered; used only once. */
+async function checkCreditOtp(
+  tx: Tx,
+  tenantId: string,
+  partyId: string,
+  due: number,
+  code?: string,
+) {
+  const need = `₹${due} udhaar ke liye customer ke mobile par OTP bhejein aur unse poochh kar bharein.`;
+  if (!code) throw new NeedsOtp(need);
+  const row = await tx.creditOtp.findFirst({
+    where: { tenantId, partyId, usedAt: null, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!row) throw new NeedsOtp('OTP purana ho gaya. Naya OTP bhejein.');
+  if (row.tries >= 5) throw new NeedsOtp('5 baar galat OTP. Naya OTP bhejein.');
+  if (row.codeHash !== otpHash(tenantId, partyId, code)) {
+    await tx.creditOtp.update({
+      where: { id: row.id },
+      data: { tries: { increment: 1 } },
+    });
+    throw new NeedsOtp('OTP galat hai');
+  }
+  if (Number(row.amount) < due)
+    throw new NeedsOtp(
+      `OTP ₹${Number(row.amount)} ke liye bheja tha; bill ₹${due} udhaar ka hai. Naya OTP bhejein.`,
+    );
+  await tx.creditOtp.update({
+    where: { id: row.id },
+    data: { usedAt: new Date() },
+  });
+}
+
+/** 400 with `needsOtp`, so the counter screen can ask for the code. */
+export class NeedsOtp extends BadRequestException {
+  constructor(message: string) {
+    super({ message, needsOtp: true });
   }
 }

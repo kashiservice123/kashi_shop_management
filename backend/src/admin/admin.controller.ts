@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Body,
   Controller,
   Delete,
@@ -11,13 +12,18 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { notify } from '../common/audit';
+import { notify, platformAudit } from '../common/audit';
 import { type Ctx, Me, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import * as passwords from '../common/password';
-import { addDays, addMonths, parse, r2, zs } from '../common/util';
+import { addDays, parse, r2, zs, parsePatch } from '../common/util';
 import { BUSINESS_GROUPS } from '../catalog/business-types';
 import { readSite, siteSchema } from './site';
+import { activateInvoice } from './invoices';
+import { readPlatform, view, writePlatform } from './platform';
+import { limitPlan } from '../common/plans';
+import { safeShop } from '../common/settings';
+import { CommsService } from '../comms/comms.service';
 
 const ids = z.array(zs.id).min(1).max(500);
 
@@ -25,7 +31,10 @@ const ids = z.array(zs.id).min(1).max(500);
 @Controller('admin')
 @Roles('SUPERADMIN')
 export class AdminController {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly comms: CommsService,
+  ) {}
 
   @Get('stats')
   async stats() {
@@ -94,8 +103,8 @@ export class AdminController {
 
   @Roles('SUPERADMIN', 'SUPPORT')
   @Get('shops')
-  shops(@Query('q') q?: string) {
-    return this.db.tenant.findMany({
+  async shops(@Query('q') q?: string) {
+    const rows = await this.db.tenant.findMany({
       where: q
         ? {
             OR: ['name', 'businessType', 'phone'].map((f) => ({
@@ -113,10 +122,26 @@ export class AdminController {
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
+    return rows.map((r) => safeShop(r));
+  }
+
+  /** Status changes made by the platform go into the shop's own activity log. */
+  private trail(tenantId: string, ctx: Ctx, summary: string) {
+    return this.db.auditLog.create({
+      data: {
+        tenantId,
+        userId: null,
+        userName: `KSM: ${ctx.name}`,
+        action: 'PLAN_STATUS',
+        entity: 'shop',
+        entityId: tenantId,
+        summary,
+      },
+    });
   }
 
   @Post('shops/bulk')
-  async bulk(@Body() body: unknown) {
+  async bulk(@Me() ctx: Ctx, @Body() body: unknown) {
     const b = parse(
       z.object({
         ids,
@@ -130,6 +155,19 @@ export class AdminController {
         where: { id: { in: b.ids } },
         data: { active: b.action === 'ENABLE' },
       });
+      for (const id of b.ids)
+        await this.db.auditLog
+          .create({
+            data: {
+              tenantId: id,
+              userName: `KSM: ${ctx.name}`,
+              action: 'PLAN_STATUS',
+              entity: 'shop',
+              entityId: id,
+              summary: b.action === 'ENABLE' ? 'chalu kiya' : 'band kiya',
+            },
+          })
+          .catch(() => undefined);
       return { updated: res.count };
     }
     const shops = await this.db.tenant.findMany({
@@ -141,28 +179,238 @@ export class AdminController {
         where: { id: s.id },
         data: {
           periodEnd: addDays(from, b.days),
-          subStatus: s.subStatus === 'EXPIRED' ? 'ACTIVE' : s.subStatus,
+          subStatus: ['EXPIRED', 'GRACE'].includes(s.subStatus)
+            ? 'ACTIVE'
+            : s.subStatus,
         },
       });
+      await this.trail(s.id, ctx, `${b.days} din badhaye`);
     }
     return { updated: shops.length };
   }
 
   @Patch('shops/:id')
-  shop(@Param('id') id: string, @Body() body: unknown) {
+  async shop(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: unknown) {
     const b = parse(
       z
         .object({
           plan: zs.text,
           active: z.boolean(),
           periodEnd: zs.date,
-          subStatus: z.enum(['TRIAL', 'ACTIVE', 'EXPIRED']),
+          subStatus: z.enum(['TRIAL', 'ACTIVE', 'GRACE', 'EXPIRED']),
           addons: z.array(z.string()),
         })
         .partial(),
       body,
     );
-    return this.db.tenant.update({ where: { id: parse(zs.id, id) }, data: b });
+    const before = await this.db.tenant.findUniqueOrThrow({
+      where: { id: parse(zs.id, id) },
+    });
+    const after = await this.db.tenant.update({ where: { id }, data: b });
+    const changed = (Object.keys(b) as (keyof typeof b)[])
+      .filter((k) => String(before[k]) !== String(after[k]))
+      .map((k) => `${k}: ${String(before[k])} -> ${String(after[k])}`);
+    if (changed.length) await this.trail(id, ctx, changed.join(', '));
+    return safeShop(after);
+  }
+
+  /**
+   * Who uses KSM and who is stuck: bills in 30 days, last login, limits used.
+   * No bill for 7 days on a shop older than a week is tagged AT_RISK.
+   */
+  @Roles('SUPERADMIN', 'SUPPORT')
+  @Get('usage')
+  async usage() {
+    const since = addDays(new Date(), -30);
+    const [shops, bills, last, plans] = await Promise.all([
+      this.db.tenant.findMany({
+        select: {
+          id: true,
+          name: true,
+          businessType: true,
+          plan: true,
+          subStatus: true,
+          active: true,
+          createdAt: true,
+          users: {
+            where: { deletedAt: null },
+            select: { role: true, lastLoginAt: true },
+          },
+          _count: {
+            select: {
+              rBranch: { where: { deletedAt: null } },
+              rWarehouse: { where: { deletedAt: null } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+      }),
+      this.db.sale.groupBy({
+        by: ['tenantId'],
+        where: { createdAt: { gte: since } },
+        _count: { _all: true },
+      }),
+      this.db.sale.groupBy({ by: ['tenantId'], _max: { createdAt: true } }),
+      this.db.plan.findMany(),
+    ]);
+    const OUT = ['CUSTOMER', 'SUPPLIER', 'AGENT'];
+    return shops.map(({ users, _count, ...s }) => {
+      const plan = plans.find((p) => p.name === limitPlan(s));
+      const staff = users.filter((u) => !OUT.includes(u.role)).length;
+      const lastBill = last.find((l) => l.tenantId === s.id)?._max.createdAt;
+      const lastLogin = users
+        .map((u) => u.lastLoginAt)
+        .filter(Boolean)
+        .sort((a, b) => b!.getTime() - a!.getTime())[0];
+      const week = addDays(new Date(), -7);
+      const use = (n: number, max?: number) =>
+        max ? Math.round((n / max) * 100) : 0;
+      const limits = {
+        staff: use(staff, plan?.staff),
+        branches: use(_count.rBranch, plan?.branches),
+        warehouses: use(_count.rWarehouse, plan?.warehouses),
+      };
+      const tags: string[] = [];
+      if (s.createdAt < week && (!lastBill || lastBill < week))
+        tags.push('AT_RISK');
+      if (Object.values(limits).some((v) => v >= 80)) tags.push('LIMIT_80');
+      if (!tags.length) tags.push('HEALTHY');
+      return {
+        ...s,
+        bills30: bills.find((b) => b.tenantId === s.id)?._count._all ?? 0,
+        lastBill,
+        lastLogin,
+        staff,
+        limits,
+        tags,
+      };
+    });
+  }
+
+  /** Recent failed logins and locked accounts, for spotting attacks. */
+  @Get('security')
+  async security() {
+    const since = addDays(new Date(), -7);
+    const [failed, byIp, locked] = await Promise.all([
+      this.db.loginLog.findMany({
+        where: { ok: false, createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      }),
+      this.db.loginLog.groupBy({
+        by: ['ip'],
+        where: { ok: false, createdAt: { gte: since } },
+        _count: { _all: true },
+        orderBy: { _count: { ip: 'desc' } },
+        take: 20,
+      }),
+      this.db.user.findMany({
+        where: { lockedUntil: { gt: new Date() } },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          lockedUntil: true,
+          tenantId: true,
+        },
+      }),
+    ]);
+    return {
+      failed,
+      byIp: byIp.map((r) => ({ ip: r.ip, count: r._count._all })),
+      locked,
+    };
+  }
+
+  /** Unlock an account that was locked by wrong passwords. */
+  @Post('users/:id/unlock')
+  async unlock(@Param('id') id: string) {
+    await this.db.user.update({
+      where: { id: parse(zs.id, id) },
+      data: { lockedUntil: null, failedLogins: 0 },
+    });
+    return { ok: true };
+  }
+
+  /**
+   * Support sees a shop's summary only while its owner allows it (Settings > Support access).
+   * Every look is written to the shop's activity log and the owner is told.
+   */
+  @Roles('SUPERADMIN', 'SUPPORT')
+  @Get('shops/:id/peek')
+  async peek(@Me() ctx: Ctx, @Param('id') id: string) {
+    const shop = await this.db.tenant.findUniqueOrThrow({
+      where: { id: parse(zs.id, id) },
+    });
+    if (!shop.supportUntil || shop.supportUntil < new Date())
+      throw new ForbiddenException(
+        'Owner ne support access nahi diya. Owner se Settings mein "Support ko dikhane dein" dabane ko kahein.',
+      );
+    const [counts, bills, tickets, logs] = await Promise.all([
+      this.db.tenant.findUniqueOrThrow({
+        where: { id },
+        select: {
+          _count: {
+            select: {
+              rProduct: true,
+              rSale: true,
+              rParty: true,
+              users: true,
+              rDelivery: true,
+            },
+          },
+        },
+      }),
+      this.db.sale.findMany({
+        where: { tenantId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+        select: {
+          number: true,
+          total: true,
+          status: true,
+          createdAt: true,
+          channel: true,
+        },
+      }),
+      this.db.ticket.findMany({
+        where: { tenantId: id, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.db.auditLog.findMany({
+        where: { tenantId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+    ]);
+    await this.db.auditLog.create({
+      data: {
+        tenantId: id,
+        userName: `KSM support: ${ctx.name}`,
+        action: 'SUPPORT_VIEW',
+        entity: 'shop',
+        entityId: id,
+        summary: 'Support ne dukaan ki jaankari dekhi',
+      },
+    });
+    await notify(
+      this.db,
+      id,
+      'Support ne dekha',
+      `${ctx.name} (KSM support) ne aapki dukaan ki jaankari dekhi`,
+      { role: 'OWNER' },
+    );
+    return {
+      shop: safeShop(shop),
+      counts: counts._count,
+      bills,
+      tickets,
+      logs,
+      until: shop.supportUntil,
+    };
   }
 
   @Get('invoices')
@@ -175,42 +423,40 @@ export class AdminController {
   }
 
   @Post('invoices/:id/paid')
-  async paid(@Param('id') id: string) {
-    return this.db.$transaction(async (tx) => {
-      const claim = await tx.subscriptionInvoice.updateMany({
-        where: { id: parse(zs.id, id), status: 'PENDING' },
-        data: { status: 'PAID', paidAt: new Date() },
-      });
-      if (!claim.count)
-        throw new BadRequestException('Invoice pending nahi hai');
-      const inv = await tx.subscriptionInvoice.findUniqueOrThrow({
-        where: { id },
-      });
-      const shop = await tx.tenant.findUniqueOrThrow({
-        where: { id: inv.tenantId },
-      });
-      const from =
-        shop.periodEnd > new Date() && shop.subStatus === 'ACTIVE'
-          ? shop.periodEnd
-          : new Date();
-      await tx.tenant.update({
-        where: { id: shop.id },
-        data: {
-          plan: inv.plan,
-          addons: inv.addons,
-          yearly: inv.yearly,
-          subStatus: 'ACTIVE',
-          periodEnd: addMonths(from, inv.yearly ? 12 : 1),
-        },
-      });
-      await notify(
-        tx,
-        shop.id,
-        'Payment mil gaya',
-        `${inv.plan} plan chalu hai.`,
-        { role: 'OWNER' },
-      );
-      return { ok: true };
+  async paid(@Me() ctx: Ctx, @Param('id') id: string) {
+    await this.db.$transaction((tx) =>
+      activateInvoice(tx, parse(zs.id, id), `KSM: ${ctx.name}`),
+    );
+    return { ok: true };
+  }
+
+  /** Payment gateway, mail, SMS and branding for the whole platform (secrets never shown). */
+  @Get('platform')
+  async platform() {
+    return view(await readPlatform(this.db));
+  }
+
+  @Put('platform')
+  async savePlatform(@Me() ctx: Ctx, @Body() body: unknown) {
+    const saved = await writePlatform(this.db, body);
+    this.comms.forgetPlatform();
+    await platformAudit(
+      this.db,
+      ctx,
+      'SETTINGS',
+      'platform',
+      'platform',
+      Object.keys((body as object) ?? {}).join(', '),
+    );
+    return saved;
+  }
+
+  /** What the platform team changed outside shops: brands, platform settings. */
+  @Get('audit')
+  audit() {
+    return this.db.platformAudit.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 300,
     });
   }
 
@@ -260,10 +506,34 @@ export class AdminController {
     });
   }
 
+  /** Leads, each marked when the same mobile already has a lead or a shop. */
   @Roles('SUPERADMIN', 'SUPPORT')
   @Get('leads')
-  leads() {
-    return this.db.lead.findMany({ orderBy: { createdAt: 'desc' }, take: 500 });
+  async leads() {
+    const rows = await this.db.lead.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const phones = [...new Set(rows.map((r) => r.phone.slice(-10)))];
+    const shops = await this.db.tenant.findMany({
+      where: { OR: phones.map((p) => ({ phone: { endsWith: p } })) },
+      select: { phone: true, name: true },
+    });
+    const seen = new Map<string, number>();
+    for (const r of rows)
+      seen.set(r.phone.slice(-10), (seen.get(r.phone.slice(-10)) ?? 0) + 1);
+    return rows.map((r) => {
+      const p = r.phone.slice(-10);
+      const shop = shops.find((s) => s.phone?.endsWith(p));
+      return {
+        ...r,
+        duplicate: shop
+          ? `Dukaan pehle se: ${shop.name}`
+          : (seen.get(p) ?? 0) > 1
+            ? 'Isi mobile se aur lead'
+            : null,
+      };
+    });
   }
 
   @Roles('SUPERADMIN', 'SUPPORT')
@@ -386,7 +656,7 @@ export class AdminController {
   async saveSite(@Body() body: unknown) {
     const next = {
       ...(await readSite(this.db)),
-      ...parse(siteSchema.partial().strip(), body),
+      ...parsePatch(siteSchema, body),
     };
     const data = siteSchema.parse(next);
     await this.db.siteSetting.upsert({

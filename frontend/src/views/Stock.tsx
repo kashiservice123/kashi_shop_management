@@ -3,7 +3,8 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { DataView } from "@/components/DataView";
-import { Action, Btn, Card, Empty, Field, Loading, Modal, Tag, useData, useRun } from "@/components/ui";
+import { Action, Btn, Card, Empty, Field, Loading, Modal, Tag, useData, useRun, useToast } from "@/components/ui";
+import { withApproval } from "@/lib/approval";
 import { api, date, inr } from "@/lib/api";
 
 const serials = (v?: string) => (v ? v.split(/[\s,]+/).filter(Boolean) : undefined);
@@ -16,16 +17,22 @@ export function StockList({ mode , canOrder }: { mode: "stock" | "count" | "dama
   const action = (p: any) => {
     const def = wh || undefined;
     if (mode === "count")
-      return <Action kind="soft" button="Ginti" title={`${p.name}: record mein ${p.quantity}`} fields={[{ name: "actual", label: "Asli ginti", type: "number", required: true }, { ...godownField, def }, { name: "batchNo", label: "Batch", half: true }, { name: "note", label: "Note" }]} submit={async (v) => (await api("/inventory/count", { ...v, productId: p.id }), reload())} />;
+      return <Action kind="soft" button="Ginti" title={`${p.name}: record mein ${p.quantity}`} fields={[{ name: "actual", label: "Asli ginti", type: "number", required: true }, { ...godownField, def }, { name: "batchNo", label: "Batch", half: true }, { name: "note", label: "Note" }]} submit={async (v) => {
+        const mine = await api<any[]>("/approvals?status=APPROVED").catch(() => []);
+        const approvalId = mine.find((a) => a.type === "STOCK_ADJUST" && a.refId === p.id)?.id;
+        const r = await withApproval(() => api("/inventory/count", { ...v, productId: p.id, approvalId }), { refId: p.id });
+        if (r === "ASKED") alert("Farq ke liye approval ki arzi bhej di. Approve hone par dobara ginti save karein.");
+        reload();
+      }} />;
     if (mode === "damage")
-      return <Action kind="danger" button="Ghatao" title={`${p.name}: kharab / chori`} fields={[{ name: "qty", label: "Kitna", type: "number", required: true, half: true }, { name: "reason", label: "Wajah", type: "select", options: ["DAMAGE", "EXPIRED", "THEFT", "SUPPLIER_RETURN"], def: "DAMAGE", half: true }, { ...godownField, def }, ...(p.tracking === "SERIAL" ? [{ name: "serials", label: "Serial (comma se)", required: true } as Field] : []), { name: "note", label: "Note" }]} submit={async (v) => (await api("/inventory/damage", { ...v, serials: serials(v.serials), productId: p.id }), reload())} />;
+      return <Action kind="danger" button="Ghatao" title={`${p.name}: kharab / chori`} fields={[{ name: "qty", label: "Kitna", type: "number", required: true, half: true }, { name: "reason", label: "Wajah", type: "select", options: ["DAMAGE", "EXPIRED", "THEFT", "SUPPLIER_RETURN"], def: "DAMAGE", half: true }, { ...godownField, def }, ...(p.tracking === "SERIAL" ? [{ name: "serials", label: "Serial (comma se)", required: true } as Field] : []), { name: "note", label: "Note", type: "suggest", from: "/r/masters?kind=DAMAGE_REASON&limit=500" }]} submit={async (v) => (await api("/inventory/damage", { ...v, serials: serials(v.serials), productId: p.id }), reload())} />;
     return (
       <Action kind="soft" button="Maal jodo" title={`${p.name}: stock in`} fields={[{ name: "qty", label: "Kitna", type: "number", required: true, half: true }, { ...godownField, def }, { name: "batchNo", label: "Batch", half: true }, { name: "expiry", label: "Expiry", type: "date", half: true }, ...(p.tracking === "SERIAL" ? [{ name: "serials", label: "Serial / IMEI (comma ya nayi line)", type: "textarea", required: true } as Field] : [])]} submit={async (v) => (await api("/inventory/in", { ...v, serials: serials(v.serials), productId: p.id }), reload())} />
     );
   };
   const rows = data ?? [];
   return (
-    <Card title={mode === "count" ? "Ginti (stock check)" : mode === "damage" ? "Kharab saman" : "Stock"} actions={mode === "stock" && canOrder && <Reorder low={rows.filter((p) => p.low)} />}>
+    <Card title={mode === "count" ? "Ginti (stock check)" : mode === "damage" ? "Kharab saman" : "Stock"} actions={mode === "stock" && canOrder && <Reorder />}>
       <div className="toolbar">
         <select value={wh} onChange={(e) => setWh(e.target.value)} aria-label="Godown">
           <option value="">Sab godown</option>
@@ -40,14 +47,14 @@ export function StockList({ mode , canOrder }: { mode: "stock" | "count" | "dama
           totals={[
             { label: "Kam stock", tone: "warn", match: (p) => p.low },
             { label: "Khatam", tone: "warn", match: (p) => p.quantity <= 0 && p.tracking !== "SERVICE" },
-            { label: "Stock ki keemat", money: true, sum: (p) => p.value },
+            ...(rows[0]?.costValue !== undefined ? [{ label: "Stock ki keemat", money: true, sum: (p: any) => p.costValue }] : []),
           ]}
           columns={[
             { key: "name", label: "Item", render: (p: any) => <>{p.name}<small>{[p.size, p.color, p.condition !== "NEW" && p.condition].filter(Boolean).join(" · ")}</small></> },
             { key: "sku", label: "SKU" },
             { key: "rack", label: "Rack" },
             { key: "quantity", label: "Stock", num: true, render: (p: any) => <span className={p.low ? "err" : ""}>{p.quantity} {p.unit}</span> },
-            { key: "value", label: "Keemat", num: true, render: (p: any) => inr(p.value) },
+            ...(rows[0]?.costValue !== undefined ? [{ key: "costValue", label: "Keemat", num: true, render: (p: any) => inr(p.costValue) }] : []),
           ]}
         />
       )}
@@ -87,9 +94,10 @@ export function Expiry() {
 type Row = { productId: string; qty: string; cost: string };
 
 /** A small list of product + quantity rows, used by purchase, transfer and production. */
-function Lines({ rows, set, cost, label }: { rows: Row[]; set: (r: Row[]) => void; cost?: boolean; label: string }) {
+function Lines({ rows, set, cost, label }: { rows: Row[]; set: React.Dispatch<React.SetStateAction<Row[]>>; cost?: boolean; label: string }) {
   const { data } = useData<any>("/r/products?limit=1000&sort=name&dir=asc");
-  const patch = (i: number, p: Partial<Row>) => set(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  // functional update: two quick edits in a row must not undo each other
+  const patch = (i: number, p: Partial<Row>) => set((all) => all.map((r, j) => (j === i ? { ...r, ...p } : r)));
   return (
     <fieldset className="lines">
       <legend>{label}</legend>
@@ -100,11 +108,18 @@ function Lines({ rows, set, cost, label }: { rows: Row[]; set: (r: Row[]) => voi
             {data?.items.map((p: any) => <option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}
           </select>
           <input type="number" min="0" step="any" placeholder="Matra" aria-label="Matra" value={r.qty} onChange={(e) => patch(i, { qty: e.target.value })} />
+          {(() => {
+            const p = data?.items.find((x: any) => x.id === r.productId);
+            const size = Number(p?.packSize) || 0;
+            if (!size) return null;
+            // case / peti to pieces, done here so nobody multiplies by hand
+            return <input type="number" min="0" step="any" placeholder={p.packUnit ?? "pack"} aria-label={`${p.packUnit ?? "pack"} (1 = ${size})`} title={`1 ${p.packUnit ?? "pack"} = ${size} ${p.unit ?? "pcs"}`} onChange={(e) => patch(i, { qty: e.target.value ? String(Number(e.target.value) * size) : "" })} />;
+          })()}
           {cost && <input type="number" min="0" step="any" placeholder="Daam" aria-label="Daam" value={r.cost} onChange={(e) => patch(i, { cost: e.target.value })} />}
-          <button type="button" className="icon-btn danger" aria-label="Hatao" onClick={() => set(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}><Trash2 size={15} /></button>
+          <button type="button" className="icon-btn danger" aria-label="Hatao" onClick={() => set((all) => all.filter((_, j) => j !== i))} disabled={rows.length === 1}><Trash2 size={15} /></button>
         </div>
       ))}
-      <Btn kind="ghost" onClick={() => set([...rows, { productId: "", qty: "", cost: "" }])}><Plus size={14} /> Aur item</Btn>
+      <Btn kind="ghost" onClick={() => set((all) => [...all, { productId: "", qty: "", cost: "" }])}><Plus size={14} /> Aur item</Btn>
     </fieldset>
   );
 }
@@ -134,39 +149,56 @@ export function Purchases() {
   const [rows, setRows] = useState<Row[]>(blank);
   const [got, setGot] = useState<Record<string, any>>({});
   const run = useRun();
+  const toast = useToast();
 
   const order = async () => {
     const lines = filled(rows).map((r) => ({ productId: r.productId, qty: Number(r.qty), cost: Number(r.cost) || 0 }));
     if (await run(() => api("/inventory/purchases", { supplierId, warehouseId: warehouseId || null, lines }), "Order ban gaya")) setOpen(false), setRows(blank()), reload();
   };
+  const [bill, setBill] = useState({ supplierBillNo: "", vehicleNo: "" });
+  const left = (l: any) => Math.max(0, Number(l.qty) - Number(l.receivedSoFar ?? 0));
   const receive = async () => {
     const lines = receiving.lines.map((l: any) => {
       const g = got[l.productId] ?? {};
-      return { productId: l.productId, received: Number(g.received ?? l.qty), damaged: Number(g.damaged) || 0, batchNo: g.batchNo || undefined, expiry: g.expiry || undefined, serials: serials(g.serials) };
+      return { productId: l.productId, received: Number(g.received ?? left(l)), damaged: Number(g.damaged) || 0, batchNo: g.batchNo || undefined, expiry: g.expiry || undefined, rack: g.rack || undefined, serials: serials(g.serials) };
     });
-    if (await run(() => api(`/inventory/purchases/${receiving.id}/receive`, { lines }), "Maal stock mein jud gaya")) setReceiving(null), setGot({}), reload();
+    let msg = "Maal stock mein jud gaya";
+    const ok = await run(async () => {
+      const mine = await api<any[]>("/approvals?status=APPROVED").catch(() => []);
+      const approvalId = mine.find((a) => a.type === "GRN_EXCESS" && a.refId === receiving.id)?.id;
+      const r: any = await withApproval(() => api("/godam/grn", { purchaseId: receiving.id, ...bill, approvalId, lines }), { refId: receiving.id });
+      if (r === "ASKED") msg = "Zyada maal ke liye approval maanga. Approve hone par dobara save karein.";
+      else if (r.status === "SUBMITTED") msg = `${r.number}: malik ke approval ke baad stock badhega`;
+      else if (r.warnings?.length) msg = `Stock juda. Dhyan dein: ${r.warnings.join(", ")}`;
+    });
+    if (ok) toast(msg), setReceiving(null), setGot({}), setBill({ supplierBillNo: "", vehicleNo: "" }), reload(), reloadGrn();
   };
+  const { data: grns, reload: reloadGrn } = useData<any[]>("/godam/grn");
+  const { data: me } = useData<any>("/auth/me");
+  const boss = ["OWNER", "MANAGER"].includes(me?.user?.role);
 
   return (
     <Card title="Purchase aur maal aana (GRN)" actions={<Btn onClick={() => setOpen(true)}><Plus size={16} /> Naya order</Btn>}>
       {!data ? <Loading error={error} /> : (
         <DataView
           name="purchases" rows={data} reload={reload} status={(p) => p.status} empty="Abhi koi order nahi"
-          totals={[{ label: "Mangaya (rakam)", money: true, sum: (p) => (p.status === "ORDERED" ? Number(p.total) : 0) }, { label: "Aaya hua maal", money: true, tone: "good", sum: (p) => (p.status === "RECEIVED" ? Number(p.total) : 0) }]}
+          totals={[{ label: "Mangaya (rakam)", money: true, sum: (p) => (p.status === "ORDERED" ? Number(p.total) : 0) }, { label: "Aaya hua maal", money: true, tone: "good", sum: (p) => (["RECEIVED", "PART_RECEIVED", "CLOSED"].includes(p.status) ? Number(p.total) : 0) }, { label: "Aadha aaya", tone: "warn", match: (p) => p.status === "PART_RECEIVED" }]}
           filters={[{ label: "Supplier", get: (p) => p.supplier }]}
           columns={[
             { key: "number", label: "PO" },
             { key: "supplier", label: "Supplier" },
             { key: "createdAt", label: "Din", render: (p: any) => date(p.createdAt) },
-            { key: "lines", label: "Item", value: (p) => p.lines.map((l: any) => `${l.name} × ${l.qty}`).join(", "), render: (p: any) => p.lines.map((l: any) => `${l.name} × ${l.qty}`).join(", ").slice(0, 80) },
+            { key: "lines", label: "Item", value: (p) => p.lines.map((l: any) => `${l.name} × ${l.qty}`).join(", "), render: (p: any) => p.lines.map((l: any) => `${l.name} ${Number(l.receivedSoFar ?? 0)}/${l.qty}`).join(", ").slice(0, 80) },
             { key: "total", label: "Rakam", num: true, render: (p: any) => inr(p.total) },
             { key: "status", label: "Status", render: (p: any) => <Tag>{p.status}</Tag> },
           ]}
-          bulk={[{ label: "Order cancel", kind: "danger", confirm: "order cancel karein?", when: (p) => p.status === "ORDERED", run: (p) => api(`/inventory/purchases/${p.id}/cancel`, {}) }]}
-          actions={(p: any) => p.status === "ORDERED" && (
+          bulk={[{ label: "Order cancel", kind: "danger", confirm: "order cancel karein?", when: (p) => ["DRAFT", "ORDERED"].includes(p.status), run: (p) => api(`/inventory/purchases/${p.id}/cancel`, {}) }]}
+          actions={(p: any) => (
             <>
-              <Btn kind="soft" onClick={() => (setGot({}), setReceiving(p))}>Maal gino</Btn>
-              <Btn kind="ghost" onClick={async () => confirm("Order cancel?") && (await run(() => api(`/inventory/purchases/${p.id}/cancel`, {}), "Cancel")) && reload()}>Cancel</Btn>
+              {p.status === "DRAFT" && boss && <Btn kind="soft" onClick={async () => (await run(() => api(`/inventory/purchases/${p.id}/send`, {}), "Order supplier ko bheja")) && reload()}>Bhejo</Btn>}
+              {["ORDERED", "PART_RECEIVED"].includes(p.status) && <Btn kind="soft" onClick={() => (setGot({}), setReceiving(p))}>Maal gino</Btn>}
+              {p.status === "PART_RECEIVED" && <Btn kind="ghost" onClick={async () => confirm("Baaki maal nahi aayega? Order band karein.") && (await run(() => api(`/inventory/purchases/${p.id}/close`, {}), "Order band")) && reload()}>Band karo</Btn>}
+              {["DRAFT", "ORDERED"].includes(p.status) && <Btn kind="ghost" onClick={async () => confirm("Order cancel?") && (await run(() => api(`/inventory/purchases/${p.id}/cancel`, {}), "Cancel")) && reload()}>Cancel</Btn>}
             </>
           )}
         />
@@ -182,24 +214,51 @@ export function Purchases() {
         </Modal>
       )}
       {receiving && (
-        <Modal title={`Maal gino: ${receiving.number}`} onClose={() => setReceiving(null)} wide>
+        <Modal title={`Maal gino (GRN): ${receiving.number}`} onClose={() => setReceiving(null)} wide>
+          <div className="form">
+            <label className="field half"><span>Supplier ka bill no.</span><input value={bill.supplierBillNo} onChange={(e) => { const v = e.target.value; setBill((b) => ({ ...b, supplierBillNo: v })); }} /></label>
+            <label className="field half"><span>Gaadi no.</span><input value={bill.vehicleNo} onChange={(e) => { const v = e.target.value; setBill((b) => ({ ...b, vehicleNo: v })); }} /></label>
+          </div>
           {receiving.lines.map((l: any) => {
             const set = (k: string, v: string) => setGot((s) => ({ ...s, [l.productId]: { ...s[l.productId], [k]: v } }));
             return (
               <fieldset key={l.productId} className="lines">
-                <legend>{l.name} (mangaya {l.qty})</legend>
+                <legend>{l.name} (mangaya {l.qty}, aa chuka {Number(l.receivedSoFar ?? 0)})</legend>
                 <div>
-                  <input type="number" min="0" defaultValue={l.qty} aria-label="Mila" onChange={(e) => set("received", e.target.value)} />
+                  <input type="number" min="0" defaultValue={left(l)} aria-label="Mila" onChange={(e) => set("received", e.target.value)} />
                   <input type="number" min="0" placeholder="Kharab" onChange={(e) => set("damaged", e.target.value)} />
                   <input placeholder="Batch" onChange={(e) => set("batchNo", e.target.value)} />
                   <input type="date" aria-label="Expiry" onChange={(e) => set("expiry", e.target.value)} />
+                  <input placeholder="Rack" onChange={(e) => set("rack", e.target.value)} />
                 </div>
                 <input placeholder="Serial / IMEI (sirf serial wale item)" onChange={(e) => set("serials", e.target.value)} />
               </fieldset>
             );
           })}
-          <Btn onClick={receive}>Stock mein jodo</Btn>
+          <Btn onClick={receive}>GRN save karo</Btn>
         </Modal>
+      )}
+      {!!grns?.length && (
+        <>
+          <h3>GRN (maal aane ki parchi)</h3>
+          <DataView name="grn" rows={grns} reload={reloadGrn} status={(g) => g.status}
+            totals={[{ label: "Approve baki", tone: "warn", match: (g) => g.status === "SUBMITTED" }, { label: "Debit note", money: true, sum: (g) => Number(g.debitNote) }]}
+            columns={[
+              { key: "number", label: "GRN" },
+              { key: "createdAt", label: "Din", render: (g: any) => date(g.createdAt) },
+              { key: "supplierBillNo", label: "Supplier bill" },
+              { key: "lines", label: "Item", nosort: true, render: (g: any) => g.lines.map((l: any) => `${l.name} ${l.accepted}${l.short ? ` (kam ${l.short})` : ""}${l.damaged ? ` (kharab ${l.damaged})` : ""}`).join(", ") },
+              { key: "total", label: "Rakam", num: true, render: (g: any) => inr(g.total) },
+              { key: "userName", label: "Kisne" },
+            ]}
+            actions={(g: any) => g.status === "SUBMITTED" && boss && (
+              <>
+                <Btn kind="soft" onClick={async () => (await run(() => api(`/godam/grn/${g.id}/approve`, {}), "Stock badh gaya")) && (reloadGrn(), reload())}>Approve</Btn>
+                <Btn kind="ghost" onClick={async () => { const reason = prompt("Kyon reject?"); if (reason && (await run(() => api(`/godam/grn/${g.id}/reject`, { reason }), "Reject"))) reloadGrn(); }}>Reject</Btn>
+              </>
+            )}
+          />
+        </>
       )}
     </Card>
   );
@@ -230,8 +289,11 @@ export function Transfer() {
             { key: "createdAt", label: "Din", render: (t: any) => date(t.createdAt) },
             { key: "status", label: "Status", render: (t: any) => <Tag>{t.status}</Tag> },
           ]}
-          bulk={[{ label: "Maal aa gaya", when: (t) => t.status === "IN_TRANSIT", run: (t) => api(`/inventory/transfers/${t.id}/receive`, {}) }]}
-          actions={(t: any) => t.status === "IN_TRANSIT" && <Btn kind="soft" onClick={async () => (await run(() => api(`/inventory/transfers/${t.id}/receive`, {}), "Maal aa gaya")) && reload()}>Aa gaya</Btn>}
+          bulk={[{ label: "Sab maal aa gaya", when: (t) => t.status === "IN_TRANSIT", run: (t) => api(`/inventory/transfers/${t.id}/receive`, {}) }]}
+          actions={(t: any) => t.status === "IN_TRANSIT" ? (
+            <Action kind="soft" button="Gin kar lo" title={`${t.number}: kitna aaya?`} fields={t.lines.map((l: any) => ({ name: l.productId, label: `${l.name} (bheja ${l.qty})`, type: "number", def: l.qty, required: true }))}
+              submit={async (v) => { const r = await api(`/inventory/transfers/${t.id}/receive`, { lines: t.lines.map((l: any) => ({ productId: l.productId, received: Number(v[l.productId]) })) }); if (r.shortage?.length) alert(`Kam aaya: ${r.shortage.map((x: any) => `${x.name} ${x.short}`).join(", ")}. Malik ko bata diya.`); reload(); }} />
+          ) : t.shortage?.length ? <small className="err">Kam: {t.shortage.map((x: any) => `${x.name} ${x.short}`).join(", ")}</small> : null}
         />
       )}
       {open && (
@@ -274,11 +336,33 @@ export function Production() {
   );
 }
 
-/** One click turns everything that is running low into a purchase order. */
-function Reorder({ low }: { low: any[] }) {
-  if (!low.length) return null;
-  const lines = low.map((p) => ({ productId: p.id, qty: Math.max(1, Math.ceil(Number(p.reorderAt) * 2 - p.quantity)), cost: Number(p.costPrice) }));
+/** Suggested order from the last 30 days of sales, one purchase order per supplier. */
+function Reorder() {
+  const [open, setOpen] = useState(false);
+  const [lead, setLead] = useState("7");
+  const { data, reload } = useData<any[]>(open ? `/inventory/reorder?leadDays=${Number(lead) || 7}` : null);
+  const run = useRun();
+  const groups = new Map<string, any[]>();
+  for (const r of data ?? []) groups.set(r.supplierId ?? "", [...(groups.get(r.supplierId ?? "") ?? []), r]);
+  const order = async (supplierId: string, rows: any[]) => {
+    (await run(() => api("/inventory/purchases", { supplierId, lines: rows.map((r) => ({ productId: r.productId, qty: r.suggested, cost: r.cost })) }), "Order ban gaya, Purchase mein dekhein")) && reload();
+  };
   return (
-    <Action button={`Kam stock ka order (${low.length})`} title="Purchase order banayein" done="Order ban gaya, Purchase screen mein dekhein" fields={[{ name: "supplierId", label: "Supplier", type: "select", from: "/r/suppliers?limit=1000", required: true }]} submit={(v) => api("/inventory/purchases", { ...v, lines })} />
+    <>
+      <Btn onClick={() => setOpen(true)}>Kya mangayein?</Btn>
+      {open && (
+        <Modal title="Reorder list (30 din ki bikri se)" onClose={() => setOpen(false)} wide>
+          <label className="field half"><span>Supplier kitne din mein deta hai</span><input type="number" min={1} value={lead} onChange={(e) => setLead(e.target.value)} /></label>
+          <p className="hint">Sujhaav = roz ki bikri × din + kam stock alert − abhi ka stock</p>
+          {!data ? <Loading /> : !data.length ? <Empty>Abhi kuch mangane ki zaroorat nahi</Empty> : [...groups].map(([sid, rows]) => (
+            <fieldset key={sid} className="lines">
+              <legend>{rows[0].supplier ?? "Supplier pata nahi"}</legend>
+              <ul className="list">{rows.map((r) => <li key={r.productId}>{r.name}: abhi {r.have} {r.unit}, roz {r.daily} → <b>{r.suggested} {r.unit}</b></li>)}</ul>
+              {sid ? <Btn kind="soft" onClick={() => order(sid, rows)}>Is supplier ka order banao</Btn> : <small>Pehli baar Purchase screen se order banayein</small>}
+            </fieldset>
+          ))}
+        </Modal>
+      )}
+    </>
   );
 }

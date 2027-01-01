@@ -11,6 +11,8 @@ export default function Dashboard({ modules }: { modules: string[] }) {
   const { data: d, error } = useData<any>("/reports/dashboard");
   if (!d) return <Loading error={error} />;
   const todo = [
+    d.approvals && ["/app/approvals", `${d.approvals} approval ki arzi`],
+    d.complaints && ["/app/requests", `${d.complaints} shikayat / return ka jawab baaki`],
     d.lowCount && ["/app/stock", `${d.lowCount} item ka stock kam hai`],
     d.expiring && ["/app/expiry", `${d.expiring} batch 30 din mein expire`],
     d.emiOverdue.count && ["/app/emi", `${d.emiOverdue.count} EMI kist late (${inr(d.emiOverdue.amount)})`],
@@ -21,12 +23,19 @@ export default function Dashboard({ modules }: { modules: string[] }) {
     <>
       <div className="stats">
         <Stat href={link("/app/bills")} label="Aaj ki bikri" value={inr(d.today.sales)} hint={`${d.today.bills} bill`} />
-        <Stat href={link("/app/reports")} label="Aaj ka munafa" value={inr(d.today.profit)} hint="bikri − GST − kharid" tone="good" />
+        {d.today.profit !== undefined && <Stat href={link("/app/reports")} label="Aaj ka munafa" value={inr(d.today.profit)} hint="bikri − GST − kharid" tone="good" />}
         <Stat href={link("/app/cash")} label="Aaj paisa mila" value={inr(d.today.received)} hint={`kharcha ${inr(d.today.expense)}`} />
         <Stat href={link("/app/cash")} label="Lena baki" value={inr(d.receivable)} tone="warn" />
         <Stat href={link("/app/suppliers")} label="Dena baki" value={inr(d.payable)} />
-        <Stat href={link("/app/stock")} label="Stock ki keemat" value={inr(d.stockValue)} />
+        {d.stockValue !== undefined && <Stat href={link("/app/stock")} label="Stock ki keemat" value={inr(d.stockValue)} />}
       </div>
+      {d.setup && d.setup.score < 100 && modules.includes("settings") && (
+        <Card title={`Setup ${d.setup.score}% poora`}>
+          <ul className="todo">
+            {d.setup.steps.filter((x: any) => !x.done).map((x: any) => <li key={x.label}><Link href={`/app/${x.module}`}>{x.label} →</Link></li>)}
+          </ul>
+        </Card>
+      )}
       <div className="grid2">
         <Card title="14 din: bikri aur vasooli">
           <Trend data={d.trend} series={[{ key: "sales", label: "Bikri" }, { key: "received", label: "Paisa mila" }]} />

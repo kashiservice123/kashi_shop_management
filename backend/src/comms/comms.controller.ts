@@ -126,7 +126,7 @@ export class CommsController {
     return this.comms.send(ctx.tenantId, {
       ...b,
       subject: 'Test sandesh',
-      text: 'Ye KashiShop se test sandesh hai.',
+      text: 'Ye aapki dukaan ke system se test sandesh hai.',
     });
   }
 

@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DataView } from "@/components/DataView";
 import MapView, { Pin } from "@/components/MapView";
-import { Action, Btn, Card, Empty, Loading, SearchBox, Tabs, Tag, useData, useRun } from "@/components/ui";
+import { Action, Btn, Card, Empty, Loading, Modal, SearchBox, Tabs, Tag, useData, useRun, useToast } from "@/components/ui";
 import { api, date, dateTime, inr, waLink } from "@/lib/api";
 
 const STAGES: [string, string][] = [["RECEIVED", "Jama"], ["DIAGNOSING", "Jaanch"], ["AWAITING_APPROVAL", "Customer ki haan"], ["AWAITING_PARTS", "Part ka intezar"], ["IN_PROGRESS", "Ban raha"], ["READY", "Taiyar"], ["DELIVERED", "De diya"]];
@@ -179,11 +179,71 @@ export function Delivery() {
               </a>
               {inHand(d) && <Btn kind="ghost" onClick={async () => (await run(() => api(`/delivery/${d.id}/deposit`, {}), "Cash jama")) && reload()}>Cash jama</Btn>}
               {d.status === "CREATED" && <Btn kind="ghost" onClick={() => move(d.id, { status: "PACKED" })}>Pack</Btn>}
+              {["CREATED", "PACKED"].includes(d.status) && <Btn kind="ghost" onClick={async () => { let who = ""; if (await run(async () => { const r = await api(`/delivery/${d.id}/auto-assign`, {}); who = r.name; })) alert(`${who} ko diya`), reload(); }}>Auto do</Btn>}
             </>
           )}
         />
       </Card>
+      <TripPlanner deliveries={data} drivers={driverOptions} reload={reload} />
     </>
+  );
+}
+
+/** The owner's trips: plan with driver and vehicle, watch, settle the cash. */
+function TripPlanner({ deliveries, drivers, reload }: { deliveries: any[]; drivers: { value: string; label: string }[]; reload: () => void }) {
+  const { data: trips, error, reload: reloadTrips } = useData<any[]>("/trips");
+  const { data: vehicles } = useData<any>("/r/vehicles?limit=200");
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState<string[]>([]);
+  const [driverId, setDriverId] = useState("");
+  const [vehicleId, setVehicleId] = useState("");
+  const [ewayBill, setEway] = useState("");
+  const run = useRun();
+  const toast = useToast();
+  const free = deliveries.filter((d) => ["CREATED", "PACKED", "ASSIGNED"].includes(d.status) && !trips?.some((t) => t.id === d.tripId && ["PLANNED", "LOADED", "STARTED", "RETURNED"].includes(t.status)));
+  const plan = async () => {
+    let warn: string[] = [];
+    if (await run(async () => { const t = await api("/trips", { driverId, vehicleId: vehicleId || null, deliveryIds: pick, ewayBill: ewayBill || null }); warn = t.warnings ?? []; })) {
+      toast(warn.length ? `Trip bani. Dhyan dein: ${warn.join("; ")}` : "Trip ban gayi");
+      setOpen(false), setPick([]), reloadTrips(), reload();
+    }
+  };
+  return (
+    <Card title="Trip (gaadi se bade order)" actions={<Btn onClick={() => setOpen(true)}><Plus size={16} /> Nayi trip</Btn>}>
+      {!trips ? <Loading error={error} /> : (
+        <DataView name="trips" rows={trips} reload={reloadTrips} status={(t) => t.status} empty="Abhi koi trip nahi"
+          totals={[{ label: "Hisaab baaki", tone: "warn", match: (t) => t.status === "RETURNED" }, { label: "Driver ke paas cash", money: true, sum: (t) => (t.status === "RETURNED" ? Number(t.cashExpected) : 0) }]}
+          filters={[{ label: "Driver", get: (t) => t.driver }]}
+          columns={[
+            { key: "number", label: "Trip" }, { key: "driver", label: "Driver" }, { key: "vehicle", label: "Gaadi" },
+            { key: "value", label: "Maal", num: true, render: (t: any) => inr(t.value) },
+            { key: "weightKg", label: "Kg", num: true },
+            { key: "cashExpected", label: "Cash hona", num: true, render: (t: any) => (["RETURNED", "SETTLED", "CLOSED"].includes(t.status) ? inr(t.cashExpected) : "-") },
+            { key: "cashDiff", label: "Farq", num: true, render: (t: any) => (["SETTLED", "CLOSED"].includes(t.status) ? <span className={Number(t.cashDiff) ? "err" : ""}>{inr(t.cashDiff)}</span> : "-") },
+          ]}
+          actions={(t: any) => (
+            <>
+              {t.status === "RETURNED" && <Action kind="soft" button="Hisaab" title={`${t.number}: hona ${inr(t.cashExpected)}`} fields={[{ name: "counted", label: "Kitna cash mila ₹", type: "number", required: true, def: Number(t.cashExpected) }, { name: "note", label: "Note" }]} submit={(v) => api(`/trips/${t.id}/settle`, v).then(reloadTrips)} done="Hisaab ho gaya" />}
+              {["PLANNED", "LOADED"].includes(t.status) && <Btn kind="ghost" onClick={async () => confirm("Trip cancel?") && (await run(() => api(`/trips/${t.id}/cancel`, {}), "Cancel")) && (reloadTrips(), reload())}>Cancel</Btn>}
+            </>
+          )}
+        />
+      )}
+      {open && (
+        <Modal title="Nayi trip" onClose={() => setOpen(false)} wide>
+          <div className="form">
+            <label className="field half"><span>Driver *</span><select value={driverId} onChange={(e) => setDriverId(e.target.value)}><option value="">Chunein...</option>{drivers.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}</select></label>
+            <label className="field half"><span>Gaadi</span><select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}><option value="">Chunein...</option>{vehicles?.items.map((v: any) => <option key={v.id} value={v.id}>{v.number}{v.capacityKg ? ` (${v.capacityKg} kg)` : ""}</option>)}</select></label>
+            <label className="field half"><span>E-way bill no. (₹50,000+ ho to)</span><input value={ewayBill} onChange={(e) => setEway(e.target.value)} /></label>
+          </div>
+          <fieldset className="perms"><legend>Order chunein ({pick.length}) · {free.filter((d) => pick.includes(d.id)).reduce((w, d) => w + (d.weightKg ?? 0), 0)} kg</legend>
+            {!free.length && <Empty>Koi khula order nahi</Empty>}
+            {free.map((d) => <label key={d.id}><input type="checkbox" checked={pick.includes(d.id)} onChange={(e) => { const on = e.target.checked; setPick((all) => (on ? [...all, d.id] : all.filter((x) => x !== d.id))); }} /> {d.number} · {d.party?.name ?? d.address}{d.weightKg ? ` · ${d.weightKg} kg` : ""}</label>)}
+          </fieldset>
+          <Btn disabled={!driverId || !pick.length} onClick={plan}>Trip banao</Btn>
+        </Modal>
+      )}
+    </Card>
   );
 }
 
@@ -217,8 +277,8 @@ export function Trips() {
   if (!data) return <Loading error={error} />;
   const open = data.filter((d) => !["DELIVERED", "CANCELLED"].includes(d.status));
   const pins: Pin[] = [...(here ? [{ ...here, label: "Aap", kind: "driver" as const }] : []), ...open.filter((d) => d.lat != null).map((d) => ({ lat: d.lat, lng: d.lng, label: d.address, kind: "drop" as const }))];
-  const tabs = <Tabs tabs={[["trips", "Safar"], ["cash", "Cash"], ["pickup", "Return pickup"], ["kharcha", "Gaadi kharcha"]]} value={tab} onChange={setTab} />;
-  if (tab !== "trips") return <>{tabs}{tab === "cash" ? <DriverCash rows={data} /> : tab === "pickup" ? <Pickups /> : <VehicleSpend />}</>;
+  const tabs = <Tabs tabs={[["trips", "Safar"], ["trip", "Trip (gaadi)"], ["round", "Doodh / jar route"], ["cash", "Cash / khata"], ["pickup", "Return pickup"], ["kharcha", "Gaadi kharcha"]]} value={tab} onChange={setTab} />;
+  if (tab !== "trips") return <>{tabs}{tab === "trip" ? <MyTrips /> : tab === "round" ? <Round /> : tab === "cash" ? <DriverCash rows={data} /> : tab === "pickup" ? <Pickups /> : <VehicleSpend />}</>;
   return (
     <>
       {tabs}
@@ -238,12 +298,21 @@ export function Trips() {
           <Card key={d.id} title={d.number} actions={<Tag>{d.status}</Tag>}>
             <p><b>{d.party?.name}</b><br />{d.address}</p>
             {Number(d.cashToCollect) > 0 && <p className="big">Cash lena: {inr(d.cashToCollect)}</p>}
+            {d.status === "ASSIGNED" && !d.acceptedAt && !d.tripId && (
+              <div className="row wrap">
+                <Btn onClick={async () => (await run(() => api(`/delivery/${d.id}/accept`, {}), "Order le liya")) && reload()}>Accept</Btn>
+                <Action kind="ghost" button="Mana karo" title="Order kyon nahi le sakte?" fields={[{ name: "reason", label: "Wajah", required: true }]} submit={(v) => api(`/delivery/${d.id}/decline`, v).then(reload)} />
+              </div>
+            )}
             <div className="row wrap">
               {d.party?.phone && <a className="btn ghost" href={`tel:${d.party.phone}`}>Call</a>}
               <a className="btn ghost" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/dir/?api=1&destination=${d.lat != null ? `${d.lat},${d.lng}` : encodeURIComponent(d.address)}`}>Raasta</a>
-              {d.status !== "ON_WAY" && d.status !== "NEAR" && <Btn kind="soft" onClick={async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "ON_WAY" }), "Nikal gaye")) && (setSharing(true), reload())}>Nikla</Btn>}
-              <Action button="De diya" title="Customer ka OTP" fields={[{ name: "otp", label: "4 anko ka OTP", required: true }, { name: "cash", label: "Cash mila ₹", type: "number", def: Number(d.cashToCollect) }]} submit={(v) => api(`/delivery/${d.id}/status`, { ...v, status: "DELIVERED" }).then(reload)} />
-              <Action kind="ghost" button="Nahi mila" title="Delivery nahi hui" fields={[{ name: "note", label: "Wajah", required: true }]} submit={(v) => api(`/delivery/${d.id}/status`, { ...v, status: "FAILED" }).then(reload)} />
+              {d.status !== "ON_WAY" && d.status !== "NEAR" && !d.tripId && <Btn kind="soft" onClick={async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "ON_WAY" }), "Nikal gaye")) && (setSharing(true), reload())}>Nikla</Btn>}
+              <Action button="De diya" title="Customer ka OTP" fields={[{ name: "otp", label: "4 anko ka OTP", required: true }, { name: "cash", label: "Paisa mila ₹", type: "number", def: Number(d.cashToCollect) }, { name: "method", label: "Kaise mila", type: "select", options: ["CASH", "UPI", "CHEQUE"], def: "CASH", half: true }, { name: "reference", label: "UPI ref / cheque no.", half: true }]} submit={async (v) => { const r = await api(`/delivery/${d.id}/status`, { ...v, status: "DELIVERED" }); if (r.warning) alert(r.warning); reload(); }} />
+              {d.items?.length > 0 && <Action kind="soft" button="Aadha diya" title="Customer ne kuch wapas kiya" fields={[{ name: "otp", label: "OTP", required: true }, ...d.items.map((l: any) => ({ name: l.id, label: `${l.name}: kitna wapas (liya tha ${Number(l.quantity)})`, type: "number" as const, def: 0, half: true })), { name: "cash", label: "Paisa mila ₹", type: "number" }, { name: "method", label: "Kaise", type: "select", options: ["CASH", "UPI", "CHEQUE"], def: "CASH" }, { name: "reason", label: "Wajah", required: true, type: "suggest", from: "/r/masters?kind=RETURN_REASON&limit=500" }]}
+                submit={(v) => api(`/delivery/${d.id}/outcome`, { result: "PARTIAL", otp: v.otp, cash: v.cash, method: v.method, reason: v.reason, returned: d.items.filter((l: any) => Number(v[l.id]) > 0).map((l: any) => ({ lineId: l.id, qty: Number(v[l.id]) })) }).then(reload)} />}
+              <Action kind="ghost" button="Mana kiya" title="Customer ne maal nahi liya" fields={[{ name: "reason", label: "Wajah", required: true, type: "suggest", from: "/r/masters?kind=REJECT_REASON&limit=500" }, { name: "proof", label: "Saboot ki photo", type: "image", required: true }]} submit={(v) => api(`/delivery/${d.id}/outcome`, { ...v, result: "REJECTED" }).then(reload)} />
+              <Action kind="ghost" button="Ghar par nahi" title="Customer nahi mila" fields={[{ name: "reason", label: "Kya hua", required: true, def: "Ghar par koi nahi", type: "suggest", from: "/r/masters?kind=REJECT_REASON&limit=500" }]} submit={async (v) => { const r = await api(`/delivery/${d.id}/outcome`, { ...v, result: "NOT_HOME" }); alert(r.retry ? "Ek baar aur koshish karein" : "Order wapas dukaan le jayein"); reload(); }} />
             </div>
           </Card>
         ))}
@@ -253,8 +322,11 @@ export function Trips() {
 }
 
 function DriverCash({ rows }: { rows: any[] }) {
+  const { data: me } = useData<any>("/auth/me");
+  const { data: k } = useData<any>(me ? `/delivery/khata/${me.user.id}` : null);
   return (
     <Card title="Cash ka hisaab">
+      {k && <p className={`line big ${k.balance > 0 ? "err" : ""}`}><span>Mera khata (dukaan ka baki)</span><b>{inr(k.balance)}</b></p>}
       <DataView
         name="mera-cash" rows={rows.filter((d) => Number(d.cashCollected) > 0)} status={(d) => (d.cashDeposited ? "JAMA" : "HAATH_MEIN")} empty="Abhi koi cash nahi"
         totals={[{ label: "Haath mein cash", money: true, tone: "warn", sum: (d) => (inHand(d) ? Number(d.cashCollected) : 0) }]}
@@ -310,6 +382,119 @@ export function VehicleSpend() {
           { key: "amount", label: "Rakam", num: true, render: (e: any) => inr(e.amount) },
         ]}
       />
+    </Card>
+  );
+}
+
+/** The driver's vehicle trips: scan packets on, start with km, come back with fuel and expenses. */
+function MyTrips() {
+  const { data, error, reload } = useData<any[]>("/trips");
+  const live = (data ?? []).filter((t) => ["PLANNED", "LOADED", "STARTED"].includes(t.status));
+  if (!data) return <Loading error={error} />;
+  if (!live.length) return <Card><Empty>Abhi koi trip nahi</Empty></Card>;
+  return <>{live.map((t) => <TripCard key={t.id} id={t.id} onChange={reload} />)}</>;
+}
+
+function TripCard({ id, onChange }: { id: string; onChange: () => void }) {
+  const { data: t, reload } = useData<any>(`/trips/${id}`);
+  const [code, setCode] = useState("");
+  const run = useRun();
+  if (!t) return <Loading />;
+  const loaded = t.stops.filter((s: any) => s.loadedAt).length;
+  const refresh = () => (reload(), onChange());
+  const scan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (await run(() => api(`/trips/${id}/load`, { code: code.trim() }), `${code} gaadi mein`)) setCode(""), refresh();
+  };
+  return (
+    <Card title={`${t.number} · ${inr(t.value)} · ${t.weightKg} kg`} actions={<Tag>{t.status}</Tag>}>
+      {["PLANNED", "LOADED"].includes(t.status) && (
+        <>
+          <p className="hint">Har packet ka label scan karein ({loaded}/{t.stops.length}). Sab scan hone par hi trip shuru hogi.</p>
+          <form onSubmit={scan} className="toolbar"><SearchBox value={code} onChange={setCode} placeholder="Packet ka number (DLV-...)" /><Btn type="submit" kind="soft">Scan</Btn></form>
+        </>
+      )}
+      <ul className="list">{t.stops.map((s: any) => <li key={s.id}>{s.loadedAt ? "✓" : "○"} {s.number} · {s.party?.name ?? ""} · {s.address} <Tag>{s.status}</Tag></li>)}</ul>
+      <div className="row wrap">
+        {t.status === "LOADED" && <Action button="Trip shuru" title="Gaadi nikal rahi hai" fields={[{ name: "startKm", label: "Meter (km)", type: "number", required: true }, ...(t.ewayBill ? [] : [{ name: "ewayBill", label: "E-way bill no. (₹50,000+ maal)" }])]} submit={(v) => api(`/trips/${id}/start`, v).then(refresh)} done="Trip shuru. Safar tab mein har stop dikhega." />}
+        {t.status === "STARTED" && <Action button="Wapas aa gaye" title="Trip band" fields={[{ name: "endKm", label: "Meter (km)", type: "number", required: true }, { name: "fuel", label: "Fuel ₹", type: "number", half: true }, { name: "toll", label: "Toll / kharcha ₹", type: "number", half: true }]} submit={async (v) => { const r = await api(`/trips/${id}/return`, { endKm: v.endKm, fuel: v.fuel ?? 0, expenses: v.toll ? [{ label: "Toll / kharcha", amount: v.toll }] : [] }); alert(`Office mein ${inr(r.expected)} cash jama karein (${r.km ?? "-"} km)`); refresh(); }} />}
+      </div>
+    </Card>
+  );
+}
+
+/** The delivery boy's daily milk / water-jar round. */
+export function Round() {
+  const { data, error, reload } = useData<any[]>("/routes/today");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  const left = data.filter((d) => d.status === "PENDING").length;
+  return (
+    <Card title={`Aaj ka route (${data.length - left}/${data.length})`} actions={
+      <Action kind="soft" button="Route band" title="Kitna nikala, kitna wapas" fields={[{ name: "taken", label: "Kitna nikala", type: "number", required: true, half: true }, { name: "back", label: "Kitna wapas laaye", type: "number", half: true }, { name: "reason", label: "Wastage ho to wajah" }]} submit={async (v) => { const r = await api("/routes/close", v); alert(`Diya ${r.delivered}, wastage ${r.wastage}`); }} />
+    }>
+      {!data.length && <Empty>Aaj koi subscription nahi</Empty>}
+      <ul className="list">
+        {data.map((d) => (
+          <li key={d.id}>
+            <b>{d.party?.name}</b> {d.party?.address} · {d.product?.name} × {Number(d.qty)} {d.prepaid && <small>wallet {inr(d.wallet)}</small>} <Tag>{d.status}</Tag>
+            {d.status === "PENDING" && (
+              <>
+                <Action kind="soft" button="Diya" title={`${d.party?.name}: kitna diya?`} fields={[{ name: "delivered", label: "Kitna diya", type: "number", def: Number(d.qty), required: true }, { name: "emptiesGiven", label: "Bhare jar diye", type: "number", half: true }, { name: "emptiesBack", label: "Khali jar liye", type: "number", half: true }]}
+                  submit={async (v) => { const r = await api(`/routes/drops/${d.id}`, { ...v, status: "DELIVERED" }); if (r.warnings?.length) alert(r.warnings.join("\n")); reload(); }} />
+                <Btn kind="ghost" onClick={async () => (await run(() => api(`/routes/drops/${d.id}`, { status: "SKIPPED", note: "aaj nahi" }), "Skip")) && reload()}>Aaj nahi</Btn>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+/** The owner's subscriptions: who gets how much daily, pause, prepaid recharge, month bill. */
+export function Subscriptions() {
+  const { data, error, reload } = useData<any[]>("/routes/subscriptions");
+  const { data: boys } = useData<any>("/delivery/drivers");
+  const run = useRun();
+  const boyOptions = (boys?.drivers ?? []).map((b: any) => ({ value: b.id, label: b.name }));
+  const fields = [
+    { name: "partyId", label: "Customer", type: "select" as const, from: "/r/customers?limit=1000", required: true },
+    { name: "productId", label: "Item (doodh, jar...)", type: "select" as const, from: "/r/products?limit=1000", required: true },
+    { name: "qty", label: "Roz kitna", type: "number" as const, required: true, half: true, def: 1 },
+    { name: "deliveryBoyId", label: "Delivery boy", type: "select" as const, options: boyOptions, half: true },
+    { name: "route", label: "Route / gali", half: true },
+    { name: "jarDeposit", label: "Jar deposit (kitne)", type: "number" as const, half: true },
+    { name: "prepaid", label: "Prepaid (wallet se)", type: "check" as const, half: true },
+    { name: "pauseFrom", label: "Pause kab se", type: "date" as const, half: true },
+    { name: "pauseTo", label: "Pause kab tak", type: "date" as const, half: true },
+  ];
+  return (
+    <Card title="Subscription (roz ki delivery)" actions={
+      <>
+        <Action icon={<Plus size={16} />} button="Nayi subscription" title="Subscription" fields={fields} submit={(v) => api("/routes/subscriptions", v).then(reload)} />
+        <Action kind="ghost" button="Mahine ka bill" title="Kis mahine ka bill?" fields={[{ name: "month", label: "Mahina (YYYY-MM)", required: true, def: new Date(Date.now() + 19_800_000).toISOString().slice(0, 7) }]} submit={async (v) => { const r = await api("/routes/bill-month", v); alert(`${r.bills.length} bill bane`); }} />
+      </>
+    }>
+      {!data ? <Loading error={error} /> : (
+        <DataView name="subs" rows={data} reload={reload} status={(s) => (s.active ? (s.pauseFrom ? "PAUSE" : "CHALU") : "BAND")} empty="Abhi koi subscription nahi"
+          filters={[{ label: "Delivery boy", get: (s) => s.boy }, { label: "Route", get: (s) => s.route }]}
+          columns={[
+            { key: "party", label: "Customer", value: (s) => s.party?.name, render: (s: any) => <>{s.party?.name}<small>{s.party?.address}</small></> },
+            { key: "product", label: "Item", value: (s) => s.product?.name, render: (s: any) => `${s.product?.name} × ${Number(s.qty)}` },
+            { key: "boy", label: "Delivery boy" },
+            { key: "wallet", label: "Wallet", num: true, render: (s: any) => (s.prepaid ? inr(s.wallet) : "postpaid") },
+          ]}
+          actions={(s: any) => (
+            <>
+              <Action kind="soft" button="Badlo" title="Subscription" initial={s} fields={fields} submit={(v) => api("/routes/subscriptions", { ...v, id: s.id }).then(reload)} />
+              {s.prepaid && <Action kind="ghost" button="Recharge" title={`${s.party?.name}: recharge`} fields={[{ name: "amount", label: "Rakam ₹", type: "number", required: true }, { name: "method", label: "Mode", type: "select", options: ["CASH", "UPI"], def: "CASH" }]} submit={(v) => run(() => api(`/routes/subscriptions/${s.id}/recharge`, v), "Recharge ho gaya").then(reload)} />}
+            </>
+          )}
+        />
+      )}
+      <h3>Aaj ka route</h3>
+      <Round />
     </Card>
   );
 }

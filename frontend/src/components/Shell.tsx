@@ -2,7 +2,7 @@
 
 import {
   AlarmClock, ArrowLeftRight, Banknote, BarChart3, Bell, Boxes, Building2, CalendarCheck, CalendarClock, ChefHat, ClipboardCheck, ClipboardList, CreditCard, Factory, FileText,
-  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, ShoppingCart, Store,
+  Gift, LayoutDashboard, LifeBuoy, LogOut, LucideIcon, Menu, Milk, Package, PhoneCall, Pill, Receipt, Route, ScrollText, Settings, ShieldCheck, Palette, History, HelpCircle, ShoppingCart, Store,
   Truck, Undo2, UserCog, Users, Wallet, Warehouse, Wrench, X, AlertTriangle, PiggyBank, Percent, Tags, KeyRound, ChevronDown, Lock, PanelLeft, Plus, Search,
 } from "lucide-react";
 import Link from "next/link";
@@ -14,7 +14,7 @@ import { resourceViews } from "@/lib/views";
 import * as admin from "@/views/Admin";
 import * as billing from "@/views/Billing";
 import { AgentBook, MyAgent } from "@/views/Agents";
-import { Guide, Messages, Pack, Requests } from "@/views/Extra";
+import { Guide, Messages, Pack, PickList, Requests, ReturnsIn } from "@/views/Extra";
 import { Leaves, MyWork, Performance } from "@/views/Team";
 import Dashboard from "@/views/Dashboard";
 import * as office from "@/views/Office";
@@ -22,6 +22,8 @@ import Portal from "@/views/Portal";
 import * as service from "@/views/Service";
 import * as stock from "@/views/Stock";
 import { Mark } from "./Logo";
+import { applyBrand } from "@/lib/brand";
+import { SCREEN_HELP } from "@/lib/help";
 import ThemeSwitch from "./ThemeSwitch";
 import { ResourcePage } from "./ResourcePage";
 import { Loading, useData } from "./ui";
@@ -33,7 +35,7 @@ const ICONS: Record<string, LucideIcon> = {
   reports: BarChart3, staff: UserCog, attendance: CalendarCheck, salary: PiggyBank, roles: ShieldCheck, issues: LifeBuoy, log: ScrollText, myplan: CreditCard, settings: Settings,
   sahome: LayoutDashboard, sashops: Store, sasubs: Banknote, saplans: CreditCard, salead: PhoneCall, tickets: LifeBuoy, portal: FileText, shop: ShoppingCart, claim: Undo2, requests: Undo2, pack: Package, vehicles: Truck, masters: Tags, guide: LifeBuoy,
   agents: Users, mywork: CalendarCheck, leaves: CalendarClock, performance: BarChart3, messages: Bell, myagent: Wallet,
-  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users,
+  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck, approvals: ClipboardCheck, saplatform: Settings, sabrands: Palette, saaudit: History,
 };
 
 export type Me = { user: { id: string; name: string; role: string }; modules: string[]; locked?: string[]; shop: any };
@@ -44,11 +46,11 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
   switch (module) {
     case "home": return <Dashboard modules={me.modules} />;
     case "pos": return <billing.Pos table={me.modules.includes("kitchen")} />;
-    case "bills": return <billing.Bills />;
+    case "bills": return <><billing.Bills /><billing.Quotes /></>;
     case "returns": return <billing.Bills returns />;
     case "emi": return <billing.Emi />;
     case "kitchen": return <billing.Kitchen />;
-    case "stock": return <stock.StockList mode="stock" canOrder={me.modules.includes("purchase")} />;
+    case "stock": return <><ReturnsIn /><stock.StockList mode="stock" canOrder={me.modules.includes("purchase")} /></>;
     case "count": return <stock.StockList key="count" mode="count" />;
     case "damage": return <stock.StockList key="damage" mode="damage" />;
     case "expiry": return <stock.Expiry />;
@@ -61,7 +63,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "tracking": return <service.Trips />;
     case "customers":
     case "suppliers": return <>{resource(module)}</>;
-    case "cash": return <><office.Cash modules={me.modules} /><office.Dues /></>;
+    case "cash": return <><office.MyShift /><office.Cash modules={me.modules} /><office.CarrierCash />{["OWNER", "MANAGER", "ACCOUNTANT"].includes(me.user.role) && <office.Shifts />}<office.Dues /></>;
     case "gst": return <office.Gst modules={me.modules} />;
     case "reports": return <office.Reports modules={me.modules} />;
     case "staff": return <office.Staff />;
@@ -78,12 +80,18 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "saplans": return <admin.AdminPlans />;
     case "salead": return <admin.AdminLeads manage={me.user.role === "SUPERADMIN"} />;
     case "sasetup": return <admin.AdminSetup />;
+    case "sausage": return <admin.AdminUsage />;
+    case "approvals": return <office.Approvals />;
+    case "sasecurity": return <admin.AdminSecurity />;
     case "satypes": return <admin.AdminTypes />;
     case "saweb": return <admin.AdminSite />;
+    case "saplatform": return <admin.AdminPlatform />;
+    case "sabrands": return <admin.AdminBrands />;
+    case "saaudit": return <admin.AdminAudit />;
     case "sasupport": return <admin.AdminSupport />;
     case "claim": return <Portal tab="claim" />;
     case "requests": return <Requests />;
-    case "pack": return <Pack />;
+    case "pack": return <><ReturnsIn /><PickList /><Pack /></>;
     case "agents": return <>{resource("agents")}<AgentBook /></>;
     case "myagent": return <MyAgent />;
     case "mywork": return <MyWork />;
@@ -91,6 +99,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "performance": return <Performance />;
     case "messages": return <Messages />;
     case "guide": return <Guide modules={me.modules} />;
+    case "empties": return <><service.Subscriptions />{resource("empties")}</>;
     case "vehicles": return <>{resource("vehicles")}<service.VehicleSpend /></>;
     case "tickets": return <admin.AdminTickets />;
     default: return views[module] ? resource(module) : null;
@@ -131,6 +140,27 @@ function Alerts() {
   );
 }
 
+/** What this screen is for and the first steps: open by itself the first time, then behind "?". */
+function ScreenHelp({ module, open, setOpen }: { module: string; open: boolean; setOpen: (v: boolean) => void }) {
+  const help = SCREEN_HELP[module];
+  if (!help || !open) return null;
+  const close = () => {
+    setOpen(false);
+    try {
+      localStorage.setItem(`ksm-help-${module}`, "1");
+    } catch {
+      /* private window */
+    }
+  };
+  return (
+    <div className="screen-help" role="note">
+      <p><b>{help.what}</b></p>
+      <ol>{help.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+      <button type="button" className="btn soft" onClick={close}>Samajh gaya</button>
+    </div>
+  );
+}
+
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
 
 export default function Shell({ module }: { module: string }) {
@@ -140,12 +170,26 @@ export default function Shell({ module }: { module: string }) {
   const [rail, setRail] = useState(false);
   const [q, setQ] = useState("");
   const [closed, setClosed] = useState<string[]>([]);
+  const [help, setHelp] = useState(false);
   const menu = me ? menuFor(me.user.role, me.modules) : [];
   const current = menu.includes(module) ? module : menu[0];
 
   useEffect(() => {
     if (error) router.replace("/login");
   }, [error, router]);
+  // a white-label brand's look, unless the person picked their own theme here
+  useEffect(() => {
+    const b = (me?.shop as any)?.brand;
+    if (b?.active) applyBrand(b);
+  }, [me]);
+  // the help note opens by itself on a screen this person has not seen before
+  useEffect(() => {
+    try {
+      setHelp(!!current && !!SCREEN_HELP[current] && !localStorage.getItem(`ksm-help-${current}`));
+    } catch {
+      setHelp(false);
+    }
+  }, [current]);
   useEffect(() => {
     if (me && current && current !== module) router.replace(`/app/${current}`);
     setDrawer(false);
@@ -202,7 +246,7 @@ export default function Shell({ module }: { module: string }) {
       <aside className={drawer ? "open" : ""}>
         <div className="brand">
           {me.shop?.logo ? <img src={me.shop.logo} alt="" width={36} height={36} /> : <Mark />}
-          <div><b>{me.shop?.name ?? "KashiShop"}</b><small>{me.shop?.businessType ?? "Platform admin"}</small></div>
+          <div><b>{me.shop?.name ?? "KashiShop"}</b><small>{me.shop?.businessType ?? "Platform admin"}{(me.shop as any)?.brand?.active ? ` · ${(me.shop as any).brand.name}` : ""}</small></div>
           <button type="button" className="icon-btn close" aria-label="Menu band" onClick={() => setDrawer(false)}><X size={18} /></button>
         </div>
         {menu.length > 6 && (
@@ -243,7 +287,7 @@ export default function Shell({ module }: { module: string }) {
           {me.shop && menu.includes("myplan") && (
             <Link href="/app/myplan" className="plan-card">
               <b><span>{me.shop.plan} plan</span><span>{trial ? "Trial" : ""}</span></b>
-              <small>{forever ? "Hamesha free" : me.shop.subStatus === "EXPIRED" ? "Khatam ho gaya" : `${Math.max(0, left)} din baki`}</small>
+              <small>{forever ? "Hamesha free" : me.shop.subStatus === "EXPIRED" ? "Khatam ho gaya" : me.shop.subStatus === "GRACE" ? "Grace chal raha" : `${Math.max(0, left)} din baki`}</small>
               {!forever && <i><u style={{ width: `${Math.min(100, Math.max(4, (left / (trial ? 14 : me.shop.yearly ? 365 : 30)) * 100))}%` }} /></i>}
             </Link>
           )}
@@ -263,18 +307,20 @@ export default function Shell({ module }: { module: string }) {
             <small>{group}</small>
             <h1>{MODULE_LABELS[current] ?? ""}</h1>
           </div>
+          {current && SCREEN_HELP[current] && <button type="button" className="icon-btn" aria-label="Ye screen kis kaam ki hai?" title="Madad" aria-pressed={help} onClick={() => setHelp(!help)}><HelpCircle size={18} /></button>}
           <span className="grow" />
           {menu.includes("pos") && current !== "pos" && <Link href="/app/pos" className="btn primary wide-only"><Plus size={16} /> Naya bill</Link>}
           <ThemeSwitch />
           {me.shop && <Alerts />}
         </header>
-        {me.shop && (me.shop.subStatus === "EXPIRED" || left <= 5) && (
+        {me.shop && (me.shop.subStatus === "EXPIRED" || me.shop.subStatus === "GRACE" || left <= 5) && (
           <p className="ribbon">
-            {me.shop.subStatus === "EXPIRED" ? "Plan khatam: abhi sirf dekh sakte hain." : `Plan ${Math.max(0, left)} din mein khatam hoga.`}{" "}
+            {me.shop.subStatus === "EXPIRED" ? "Plan khatam: abhi sirf dekh sakte hain." : me.shop.subStatus === "GRACE" ? `Plan ki tareekh nikal gayi. ${Math.max(0, 7 + left)} din mein renew karein, warna dukaan sirf dekhne layak rahegi.` : `Plan ${Math.max(0, left)} din mein khatam hoga.`}{" "}
             {me.modules.includes("myplan") && <Link href="/app/myplan">Renew karein</Link>}
           </p>
         )}
         <main key={current} className="content">
+          {current && <ScreenHelp module={current} open={help} setOpen={setHelp} />}
           {current ? <Screen module={current} me={me} reloadMe={reload} /> : <p className="empty">Aapko abhi koi module nahi mila. Malik se permission maangein.</p>}
         </main>
       </div>
