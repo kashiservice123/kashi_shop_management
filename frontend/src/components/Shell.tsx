@@ -33,7 +33,7 @@ const ICONS: Record<string, LucideIcon> = {
   reports: BarChart3, staff: UserCog, attendance: CalendarCheck, salary: PiggyBank, roles: ShieldCheck, issues: LifeBuoy, log: ScrollText, myplan: CreditCard, settings: Settings,
   sahome: LayoutDashboard, sashops: Store, sasubs: Banknote, saplans: CreditCard, salead: PhoneCall, tickets: LifeBuoy, portal: FileText, shop: ShoppingCart, claim: Undo2, requests: Undo2, pack: Package, vehicles: Truck, masters: Tags, guide: LifeBuoy,
   agents: Users, mywork: CalendarCheck, leaves: CalendarClock, performance: BarChart3, messages: Bell, myagent: Wallet,
-  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users,
+  sasetup: ClipboardCheck, satypes: Tags, saweb: FileText, sasupport: Users, sausage: BarChart3, sasecurity: ShieldCheck,
 };
 
 export type Me = { user: { id: string; name: string; role: string }; modules: string[]; locked?: string[]; shop: any };
@@ -78,6 +78,8 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
     case "saplans": return <admin.AdminPlans />;
     case "salead": return <admin.AdminLeads manage={me.user.role === "SUPERADMIN"} />;
     case "sasetup": return <admin.AdminSetup />;
+    case "sausage": return <admin.AdminUsage />;
+    case "sasecurity": return <admin.AdminSecurity />;
     case "satypes": return <admin.AdminTypes />;
     case "saweb": return <admin.AdminSite />;
     case "sasupport": return <admin.AdminSupport />;
@@ -243,7 +245,7 @@ export default function Shell({ module }: { module: string }) {
           {me.shop && menu.includes("myplan") && (
             <Link href="/app/myplan" className="plan-card">
               <b><span>{me.shop.plan} plan</span><span>{trial ? "Trial" : ""}</span></b>
-              <small>{forever ? "Hamesha free" : me.shop.subStatus === "EXPIRED" ? "Khatam ho gaya" : `${Math.max(0, left)} din baki`}</small>
+              <small>{forever ? "Hamesha free" : me.shop.subStatus === "EXPIRED" ? "Khatam ho gaya" : me.shop.subStatus === "GRACE" ? "Grace chal raha" : `${Math.max(0, left)} din baki`}</small>
               {!forever && <i><u style={{ width: `${Math.min(100, Math.max(4, (left / (trial ? 14 : me.shop.yearly ? 365 : 30)) * 100))}%` }} /></i>}
             </Link>
           )}
@@ -268,9 +270,9 @@ export default function Shell({ module }: { module: string }) {
           <ThemeSwitch />
           {me.shop && <Alerts />}
         </header>
-        {me.shop && (me.shop.subStatus === "EXPIRED" || left <= 5) && (
+        {me.shop && (me.shop.subStatus === "EXPIRED" || me.shop.subStatus === "GRACE" || left <= 5) && (
           <p className="ribbon">
-            {me.shop.subStatus === "EXPIRED" ? "Plan khatam: abhi sirf dekh sakte hain." : `Plan ${Math.max(0, left)} din mein khatam hoga.`}{" "}
+            {me.shop.subStatus === "EXPIRED" ? "Plan khatam: abhi sirf dekh sakte hain." : me.shop.subStatus === "GRACE" ? `Plan ki tareekh nikal gayi. ${Math.max(0, 7 + left)} din mein renew karein, warna dukaan sirf dekhne layak rahegi.` : `Plan ${Math.max(0, left)} din mein khatam hoga.`}{" "}
             {me.modules.includes("myplan") && <Link href="/app/myplan">Renew karein</Link>}
           </p>
         )}

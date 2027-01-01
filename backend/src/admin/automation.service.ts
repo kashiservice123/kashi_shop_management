@@ -1,9 +1,12 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { shopSettings } from '../common/settings';
 import { CommsService, type CommsSettings } from '../comms/comms.service';
 import { notify } from '../common/audit';
 import { Db } from '../common/db';
 import { addDays, startOfDay, today, addMonths } from '../common/util';
+
+export const GRACE_DAYS = 7;
 
 /** The "auto mode": expiry, reminders and status flips happen without anyone pressing a button. */
 @Injectable()
@@ -86,31 +89,98 @@ export class AutomationService implements OnApplicationBootstrap {
           periodEnd: addMonths(new Date(), 1200),
         },
       });
-      // three days of grace after the paid period ends
-      const expired = await this.db.tenant.updateMany({
+      // the period ended: 7 days of grace (everything works, with a banner), then read-only
+      const grace = await this.db.tenant.findMany({
         where: {
           subStatus: { in: ['TRIAL', 'ACTIVE'] },
-          periodEnd: { lt: addDays(new Date(), -3) },
+          periodEnd: { lt: new Date() },
         },
-        data: { subStatus: 'EXPIRED' },
+        select: { id: true, subStatus: true },
       });
+      for (const t of grace) {
+        await this.db.tenant.update({
+          where: { id: t.id },
+          data: { subStatus: 'GRACE' },
+        });
+        await this.db.auditLog.create({
+          data: {
+            tenantId: t.id,
+            userName: 'KSM',
+            action: 'PLAN_STATUS',
+            entity: 'shop',
+            entityId: t.id,
+            summary: `${t.subStatus} -> GRACE`,
+          },
+        });
+        await notify(
+          this.db,
+          t.id,
+          'Plan ki tareekh nikal gayi',
+          '7 din sab chalta rahega. Uske baad sirf dekh sakenge. "Mera plan" se renew karein.',
+          { role: 'OWNER', key: `grace:${t.id}:${day}` },
+        );
+      }
+      const readOnly = await this.db.tenant.findMany({
+        where: {
+          subStatus: 'GRACE',
+          periodEnd: { lt: addDays(new Date(), -GRACE_DAYS) },
+        },
+        select: { id: true },
+      });
+      for (const t of readOnly) {
+        await this.db.tenant.update({
+          where: { id: t.id },
+          data: { subStatus: 'EXPIRED' },
+        });
+        await this.db.auditLog.create({
+          data: {
+            tenantId: t.id,
+            userName: 'KSM',
+            action: 'PLAN_STATUS',
+            entity: 'shop',
+            entityId: t.id,
+            summary: 'GRACE -> EXPIRED (read-only)',
+          },
+        });
+      }
+      const expired = { count: readOnly.length };
+      // reminders 7, 3 and 1 day before the end
       for (const t of await this.db.tenant.findMany({
         where: {
           active: true,
+          subStatus: { in: ['TRIAL', 'ACTIVE'] },
           periodEnd: { lte: addDays(new Date(), 7), gte: new Date() },
         },
         select: { id: true, periodEnd: true },
       })) {
+        const left = Math.ceil(
+          (t.periodEnd.getTime() - Date.now()) / 86_400_000,
+        );
+        const at = [7, 3, 1].find((d) => left <= d);
+        if (!at) continue;
         await notify(
           this.db,
           t.id,
           'Plan khatam hone wala hai',
-          `${t.periodEnd.toISOString().slice(0, 10)} tak renew karein.`,
+          `${left} din baaki: ${t.periodEnd.toISOString().slice(0, 10)} tak renew karein.`,
           {
             role: 'OWNER',
-            key: `renew:${t.periodEnd.toISOString().slice(0, 10)}`,
+            key: `renew:${t.periodEnd.toISOString().slice(0, 10)}:${at}`,
           },
         );
+      }
+      // held bills past their time are dropped (nothing was taken from stock)
+      for (const t of await this.db.heldBill.groupBy({
+        by: ['tenantId'],
+        _count: true,
+      })) {
+        const s = await shopSettings(this.db, t.tenantId);
+        await this.db.heldBill.deleteMany({
+          where: {
+            tenantId: t.tenantId,
+            createdAt: { lt: new Date(Date.now() - s.holdHours * 3600_000) },
+          },
+        });
       }
 
       await this.db.emiInstallment.updateMany({

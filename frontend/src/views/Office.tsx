@@ -350,6 +350,8 @@ export function Settings({ onSaved, owner }: { onSaved: () => void; owner: boole
       </Card>
       <Branding shop={shop} save={save} />
       {owner && <Messaging />}
+      {owner && <ShopRules />}
+      {owner && <SupportAccess shop={shop} reload={reload} />}
       <Card title="Dukaan ki location" actions={
         <>
           <Btn kind="ghost" onClick={() => navigator.geolocation?.getCurrentPosition((p) => setPos({ lat: p.coords.latitude, lng: p.coords.longitude }))}>Meri location</Btn>
@@ -502,6 +504,65 @@ function Messaging() {
         { name: "autoOtp", label: "Delivery nikalte hi OTP aur tracking link bhejein", type: "check" },
         { name: "lowStockEmail", label: "Kam stock ki list roz mujhe email karein", type: "check" },
       ]} />
+    </Card>
+  );
+}
+
+const ROLE_ROWS = ["MANAGER", "CASHIER", "SALESMAN", "ACCOUNTANT", "RECEPTION"];
+
+/** The owner's rules: who may give how much discount, udhaar or return, shifts, COD limits. */
+function ShopRules() {
+  const { data: shop, reload } = useData<any>("/account/shop");
+  const run = useRun();
+  const [limits, setLimits] = useState<Record<string, any> | null>(null);
+  if (!shop) return null;
+  const s = shop.settings;
+  const cur = limits ?? Object.fromEntries(ROLE_ROWS.map((r) => [r, s.limits[r] ?? DEFAULT_LIMIT[r]]));
+  const save = async (body: object) => (await run(() => api("/account/rules", body, "PATCH"), "Niyam save ho gaye")) && reload();
+  const set = (role: string, k: string, v: any) => setLimits({ ...cur, [role]: { ...cur[role], [k]: v } });
+  return (
+    <Card title="Dukaan ke niyam" actions={<Btn disabled={!limits} onClick={() => save({ limits: cur }).then(() => setLimits(null))}>Limit save</Btn>}>
+      <p className="hint">Limit se upar ka discount, udhaar ya return manager / owner ke approval se hi hoga.</p>
+      <div className="table-wrap"><table>
+        <thead><tr><th>Role</th><th>Discount % tak</th><th>Return ₹ tak</th><th>Udhaar de sakta</th></tr></thead>
+        <tbody>{ROLE_ROWS.map((r) => (
+          <tr key={r}>
+            <td>{r}</td>
+            <td><input type="number" min={0} max={100} value={cur[r].discountPct} onChange={(e) => set(r, "discountPct", Number(e.target.value))} aria-label={`${r} discount`} /></td>
+            <td><input type="number" min={0} value={cur[r].returnMax} onChange={(e) => set(r, "returnMax", Number(e.target.value))} aria-label={`${r} return`} /></td>
+            <td><input type="checkbox" checked={cur[r].credit} onChange={(e) => set(r, "credit", e.target.checked)} aria-label={`${r} udhaar`} /></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <Form initial={s} label="Baaki niyam save" submit={save} fields={[
+        { name: "requireShift", label: "Bill se pehle shift kholna zaroori", type: "check", half: true },
+        { name: "returnWindowDays", label: "Return kitne din tak (0 = kabhi bhi)", type: "number", half: true },
+        { name: "cashDiffNote", label: "Galla farq par note (₹ se upar)", type: "number", half: true },
+        { name: "holdHours", label: "Hold bill kitne ghante", type: "number", half: true },
+        { name: "codLimit", label: "Delivery boy / driver ke paas max cash ₹", type: "number", half: true },
+        { name: "maxOpenOrders", label: "Ek delivery boy par max order", type: "number", half: true },
+        { name: "requireAccept", label: "Delivery boy order accept kare", type: "check", half: true },
+        { name: "lockUnsettledDriver", label: "Pichhla hisaab baaki to nayi trip band", type: "check", half: true },
+        { name: "ewayLimit", label: "E-way bill kis rakam se upar ₹", type: "number", half: true },
+        { name: "grnAutoApprove", label: "GRN se stock turant badhe", type: "check", half: true },
+        { name: "grnWithoutPo", label: "Bina PO maal receive ho sake", type: "check", half: true },
+      ]} />
+    </Card>
+  );
+}
+const DEFAULT_LIMIT: Record<string, { discountPct: number; returnMax: number; credit: boolean }> = {
+  MANAGER: { discountPct: 100, returnMax: 1e9, credit: true }, ACCOUNTANT: { discountPct: 0, returnMax: 0, credit: true },
+  CASHIER: { discountPct: 5, returnMax: 1000, credit: false }, SALESMAN: { discountPct: 5, returnMax: 0, credit: false }, RECEPTION: { discountPct: 0, returnMax: 0, credit: false },
+};
+
+/** KSM support may look at this shop only while the owner allows it. */
+function SupportAccess({ shop, reload }: { shop: any; reload: () => void }) {
+  const run = useRun();
+  const open = shop.supportUntil && new Date(shop.supportUntil).getTime() > Date.now();
+  const set = async (hours: number) => (await run(() => api("/account/support-access", { hours }), hours ? "Support 24 ghante dekh sakta hai" : "Support access band")) && reload();
+  return (
+    <Card title="KSM support ko dikhana" actions={open ? <Btn kind="danger" onClick={() => set(0)}>Band karein</Btn> : <Btn onClick={() => set(24)}>24 ghante ke liye dikhane dein</Btn>}>
+      <p className="hint">{open ? `Support ${dateTime(shop.supportUntil)} tak aapki dukaan ki jaankari dekh sakta hai. Har baar dekhne par aapko suchna milegi.` : "Support aapki dukaan ka data tabhi dekh sakta hai jab aap ijaazat dein."}</p>
     </Card>
   );
 }

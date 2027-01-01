@@ -3,8 +3,9 @@
 import { Plus } from "lucide-react";
 import { Bars } from "@/components/charts";
 import { DataView } from "@/components/DataView";
-import { Action, Btn, Card, Form, Loading, Stat, Tag, useData, useRun } from "@/components/ui";
-import { api, date, inr } from "@/lib/api";
+import { useState } from "react";
+import { Action, Btn, Card, Empty, Form, Loading, Modal, Stat, Tag, useData, useRun } from "@/components/ui";
+import { api, date, dateTime, inr } from "@/lib/api";
 
 export function AdminHome() {
   const { data: d, error } = useData<any>("/admin/stats");
@@ -33,6 +34,7 @@ export function AdminShops({ manage }: { manage: boolean }) {
   const { data, error, reload } = useData<any[]>("/admin/shops");
   const { data: plans } = useData<any>(manage ? "/admin/plans" : null);
   const bulk = (action: string) => (s: any) => api("/admin/shops/bulk", { ids: [s.id], action });
+  const [peek, setPeek] = useState<string | null>(null);
   return (
     <Card title="Sab dukaan">
       {!data ? <Loading error={error} /> : (
@@ -54,19 +56,22 @@ export function AdminShops({ manage }: { manage: boolean }) {
             { label: "Chalu", run: bulk("ENABLE") },
             { label: "Band", kind: "danger", confirm: "in dukaano ka login band karein?", run: bulk("DISABLE") },
           ] : []}
-          actions={manage ? (s: any) => (
+          actions={(s: any) => (
             <>
+              <Btn kind="ghost" onClick={() => setPeek(s.id)}>Dekho</Btn>
+              {manage && <>
               <Action kind="soft" button="Badlo" title={s.name} initial={s} fields={[
                 { name: "plan", label: "Plan", type: "select", options: plans?.plans.map((p: any) => p.name) ?? [] },
-                { name: "subStatus", label: "Status", type: "select", options: ["TRIAL", "ACTIVE", "EXPIRED"] },
+                { name: "subStatus", label: "Status", type: "select", options: ["TRIAL", "ACTIVE", "GRACE", "EXPIRED"] },
                 { name: "periodEnd", label: "Kab tak", type: "date" },
                 { name: "active", label: "Login chalu", type: "check" },
               ]} submit={(v) => api(`/admin/shops/${s.id}`, v, "PATCH").then(reload)} />
-              <Action kind="ghost" button="Password" title={`${s.name}: malik ka naya password`} fields={[{ name: "password", label: "Naya password (8+)", type: "password", required: true }]} submit={(v) => api(`/admin/shops/${s.id}/password`, v)} done="Password badal diya" />
+              <Action kind="ghost" button="Password" title={`${s.name}: malik ka naya password`} fields={[{ name: "password", label: "Naya password (8+)", type: "password", required: true }]} submit={(v) => api(`/admin/shops/${s.id}/password`, v)} done="Password badal diya" /></>}
             </>
-          ) : undefined}
+          )}
         />
       )}
+      {peek && <ShopPeek id={peek} onClose={() => setPeek(null)} />}
     </Card>
   );
 }
@@ -252,5 +257,83 @@ export function AdminSupport() {
         />
       )}
     </Card>
+  );
+}
+
+/** A shop's summary, readable only while its owner allows support access. */
+function ShopPeek({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data, error } = useData<any>(`/admin/shops/${id}/peek`);
+  return (
+    <Modal title={data?.shop?.name ?? "Dukaan"} onClose={onClose} wide>
+      {!data ? <Loading error={error} /> : (
+        <>
+          <p className="hint">Owner ne {dateTime(data.until)} tak dekhne ki ijaazat di hai. Ye dekhna dukaan ke activity log mein likha gaya.</p>
+          <div className="stats">
+            <Stat label="Product" value={data.counts.rProduct} /><Stat label="Bill" value={data.counts.rSale} /><Stat label="Party" value={data.counts.rParty} />
+            <Stat label="User" value={data.counts.users} /><Stat label="Delivery" value={data.counts.rDelivery} />
+          </div>
+          <h3>Aakhri bill</h3>
+          {data.bills.length ? <ul className="list">{data.bills.map((b: any) => <li key={b.number}>{b.number} · {inr(b.total)} · <Tag>{b.status}</Tag> · {dateTime(b.createdAt)}</li>)}</ul> : <Empty>Koi bill nahi</Empty>}
+          <h3>Activity</h3>
+          <ul className="list">{data.logs.map((l: any) => <li key={l.id}>{dateTime(l.createdAt)} · {l.userName} · {l.action} · {l.summary}</li>)}</ul>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/** Which shops use KSM, which are stuck, and who is near a plan limit. */
+export function AdminUsage() {
+  const { data, error, reload } = useData<any[]>("/admin/usage");
+  return (
+    <Card title="Usage aur at-risk dukaan">
+      {!data ? <Loading error={error} /> : (
+        <DataView
+          name="usage" rows={data} reload={reload} status={(s) => s.tags[0]}
+          search={(s) => `${s.name} ${s.businessType}`}
+          totals={[{ label: "At risk (7 din koi bill nahi)", tone: "warn", match: (s) => s.tags.includes("AT_RISK") }, { label: "Limit 80%+", match: (s) => s.tags.includes("LIMIT_80") }]}
+          filters={[{ label: "Plan", get: (s) => s.plan }, { label: "Status", get: (s) => s.subStatus }]}
+          columns={[
+            { key: "name", label: "Dukaan", render: (s: any) => <>{s.name}<small>{s.businessType}</small></> },
+            { key: "bills30", label: "Bill (30 din)", num: true },
+            { key: "lastBill", label: "Aakhri bill", render: (s: any) => date(s.lastBill) },
+            { key: "lastLogin", label: "Aakhri login", render: (s: any) => date(s.lastLogin) },
+            { key: "limits", label: "Limit use", nosort: true, render: (s: any) => `Staff ${s.limits.staff}% · Branch ${s.limits.branches}% · Godown ${s.limits.warehouses}%` },
+            { key: "tags", label: "Tag", nosort: true, render: (s: any) => s.tags.map((t: string) => <Tag key={t}>{t}</Tag>) },
+          ]}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** Failed logins, the IPs behind them and locked accounts. */
+export function AdminSecurity() {
+  const { data, error, reload } = useData<any>("/admin/security");
+  const run = useRun();
+  if (!data) return <Loading error={error} />;
+  return (
+    <>
+      <div className="stats">
+        <Stat label="Galat login (7 din)" value={data.failed.length} tone={data.failed.length > 50 ? "warn" : undefined} />
+        <Stat label="Lock account" value={data.locked.length} />
+      </div>
+      <Card title="Lock hue account">
+        {data.locked.length ? (
+          <ul className="list">{data.locked.map((u: any) => (
+            <li key={u.id}>{u.name} · {u.email ?? u.phone} · {dateTime(u.lockedUntil)} tak <Btn kind="soft" onClick={async () => (await run(() => api(`/admin/users/${u.id}/unlock`, {}), "Unlock ho gaya")) && reload()}>Unlock</Btn></li>
+          ))}</ul>
+        ) : <Empty>Koi account lock nahi</Empty>}
+      </Card>
+      <Card title="Sabse zyada galat login wale IP">
+        {data.byIp.length ? <ul className="list">{data.byIp.map((r: any) => <li key={r.ip ?? "-"}>{r.ip ?? "-"} · {r.count} baar</li>)}</ul> : <Empty>Kuch nahi</Empty>}
+      </Card>
+      <Card title="Galat login">
+        <DataView name="failed" rows={data.failed} reload={reload} status={(r) => r.reason}
+          search={(r) => `${r.login} ${r.ip}`}
+          columns={[{ key: "createdAt", label: "Kab", render: (r: any) => dateTime(r.createdAt) }, { key: "login", label: "Login" }, { key: "ip", label: "IP" }, { key: "reason", label: "Wajah", render: (r: any) => <Tag>{r.reason}</Tag> }]}
+        />
+      </Card>
+    </>
   );
 }

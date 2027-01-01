@@ -79,6 +79,18 @@ model Tenant {
   rHoliday             Holiday[]
   rReview              Review[]
   rMessageLog          MessageLog[]
+  /// owner-granted window in which KSM support may look at this shop's summary
+  supportUntil         DateTime?
+  /// shop rules: role limits, COD limits, return window, etc.
+  settings             Json                  @default("{}")
+  rApproval            Approval[]
+  rShift               Shift[]
+  rGrn                 Grn[]
+  rTrip                Trip[]
+  rStaffLedger         StaffLedger[]
+  rSubscription        Subscription[]
+  rRouteDrop           RouteDrop[]
+  rHeldBill            HeldBill[]
 }
 
 model User {
@@ -101,6 +113,8 @@ model User {
   createdAt    DateTime  @default(now())
   deletedAt    DateTime?
   agentId      String?   @db.Uuid
+  failedLogins Int       @default(0)
+  lockedUntil  DateTime?
 
   @@index([tenantId, role])
 }
@@ -174,6 +188,8 @@ model Product {
   createdAt       DateTime     @default(now())
   deletedAt       DateTime?
   attributes      Json         @default("{}")
+  minPrice        Decimal      @default(0) @db.Decimal(14, 2)
+  weightKg        Float?
 
   @@unique([tenantId, sku])
   @@index([tenantId, name])
@@ -284,6 +300,9 @@ model Sale {
   servedById    String?    @db.Uuid
   agentId       String?    @db.Uuid
   commission    Decimal    @default(0) @db.Decimal(14, 2)
+  shiftId       String?    @db.Uuid
+  printCount    Int        @default(0)
+  cancelReason  String?
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
@@ -363,6 +382,8 @@ model Purchase {
   notes       String?
   createdAt   DateTime  @default(now())
   deletedAt   DateTime?
+  sentAt      DateTime?
+  billNo      String?
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
@@ -379,6 +400,7 @@ model Transfer {
   status     String    @default("IN_TRANSIT")
   receivedAt DateTime?
   createdAt  DateTime  @default(now())
+  shortage   Json      @default("[]")
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
@@ -472,9 +494,22 @@ model Delivery {
   history       Json      @default("[]")
   deliveredAt   DateTime?
   createdAt     DateTime  @default(now())
+  tripId        String?   @db.Uuid
+  kind          String    @default("LOCAL")
+  slot          String?
+  weightKg      Float?
+  packedAt      DateTime?
+  loadedAt      DateTime?
+  acceptedAt    DateTime?
+  attempts      Int       @default(0)
+  proof         String?
+  returnStatus  String    @default("NONE")
+  returnLines   Json      @default("[]")
+  cashMethod    String?
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
+  @@index([tenantId, driverId, status])
 }
 
 model Inquiry {
@@ -793,6 +828,8 @@ model Vehicle {
   status         String    @default("ACTIVE")
   insuranceUntil DateTime?
   serviceAt      DateTime?
+  pucUntil       DateTime?
+  capacityKg     Float?
   createdAt      DateTime  @default(now())
   deletedAt      DateTime?
 
@@ -899,4 +936,195 @@ model ResetToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+/// every login attempt, for the platform's security log and new-device alerts
+model LoginLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  tenantId  String?  @db.Uuid
+  login     String
+  ok        Boolean
+  reason    String?
+  ip        String?
+  device    String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// something a staff member may not do alone: a big discount, a bill cancel, a large return
+model Approval {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type          String
+  status        String    @default("PENDING")
+  refId         String?
+  payload       Json      @default("{}")
+  summary       String
+  amount        Decimal   @default(0) @db.Decimal(14, 2)
+  requestedById String?   @db.Uuid
+  requestedBy   String?
+  decidedById   String?   @db.Uuid
+  decidedBy     String?
+  reason        String?
+  decidedAt     DateTime?
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, status, createdAt])
+}
+
+/// a cashier's drawer from opening cash to the counted close
+model Shift {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String    @db.Uuid
+  userName    String
+  counter     String    @default("Counter 1")
+  status      String    @default("OPEN")
+  openingCash Decimal   @default(0) @db.Decimal(14, 2)
+  openNote    String?
+  expected    Decimal   @default(0) @db.Decimal(14, 2)
+  counted     Decimal   @default(0) @db.Decimal(14, 2)
+  diff        Decimal   @default(0) @db.Decimal(14, 2)
+  notes       Json      @default("{}")
+  reason      String?
+  openedAt    DateTime  @default(now())
+  closedAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, userId, status])
+}
+
+/// a bill put on hold at the counter; nothing leaves stock until it is billed
+model HeldBill {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  label     String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+/// goods received note: what actually arrived against a purchase order (or without one)
+model Grn {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  number         String
+  purchaseId     String?   @db.Uuid
+  supplierId     String?   @db.Uuid
+  warehouseId    String    @db.Uuid
+  supplierBillNo String?
+  vehicleNo      String?
+  status         String    @default("SUBMITTED")
+  lines          Json
+  total          Decimal   @default(0) @db.Decimal(14, 2)
+  debitNote      Decimal   @default(0) @db.Decimal(14, 2)
+  notes          String?
+  userId         String?   @db.Uuid
+  userName       String?
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
+}
+
+/// one vehicle run with many stops: load, deliver, come back, settle cash
+model Trip {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  number        String
+  driverId      String    @db.Uuid
+  vehicleId     String?   @db.Uuid
+  status        String    @default("PLANNED")
+  ewayBill      String?
+  value         Decimal   @default(0) @db.Decimal(14, 2)
+  weightKg      Float     @default(0)
+  startKm       Float?
+  endKm         Float?
+  fuel          Decimal   @default(0) @db.Decimal(14, 2)
+  expenses      Decimal   @default(0) @db.Decimal(14, 2)
+  cashCollected Decimal   @default(0) @db.Decimal(14, 2)
+  cashExpected  Decimal   @default(0) @db.Decimal(14, 2)
+  cashDeposited Decimal   @default(0) @db.Decimal(14, 2)
+  cashDiff      Decimal   @default(0) @db.Decimal(14, 2)
+  notes         String?
+  history       Json      @default("[]")
+  startedAt     DateTime?
+  returnedAt    DateTime?
+  settledAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@unique([tenantId, number])
+  @@index([tenantId, driverId, status])
+}
+
+/// what a driver or delivery boy owes the shop (cash short, goods short) or was paid back
+model StaffLedger {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String   @db.Uuid
+  amount    Decimal  @default(0) @db.Decimal(14, 2)
+  reason    String
+  refId     String?
+  byName    String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, userId, createdAt])
+}
+
+/// daily milk / water-jar delivery for a customer
+model Subscription {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  partyId       String    @db.Uuid
+  productId     String    @db.Uuid
+  qty           Decimal   @default(1) @db.Decimal(14, 3)
+  deliveryBoyId String?   @db.Uuid
+  route         String?
+  prepaid       Boolean   @default(false)
+  wallet        Decimal   @default(0) @db.Decimal(14, 2)
+  jarDeposit    Int       @default(0)
+  pauseFrom     String?
+  pauseTo       String?
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  deletedAt     DateTime?
+
+  @@index([tenantId, createdAt])
+}
+
+/// one day's drop for one subscription
+model RouteDrop {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @db.Uuid
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptionId String   @db.Uuid
+  date           String
+  qty            Decimal  @default(0) @db.Decimal(14, 3)
+  delivered      Decimal  @default(0) @db.Decimal(14, 3)
+  status         String   @default("PENDING")
+  emptiesGiven   Int      @default(0)
+  emptiesBack    Int      @default(0)
+  amount         Decimal  @default(0) @db.Decimal(14, 2)
+  saleId         String?  @db.Uuid
+  userId         String?  @db.Uuid
+  note           String?
+  createdAt      DateTime @default(now())
+
+  @@unique([subscriptionId, date])
+  @@index([tenantId, date])
 }
