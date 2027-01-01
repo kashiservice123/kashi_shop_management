@@ -211,7 +211,10 @@ export function Pos({ table }: { table?: boolean }) {
       if (sale === "ASKED") return void (asked = true);
       setCart([]), setPaid(""), setMixCash(""), setMixUpi(""), setMixRef(""), setPoints(""), setDiscount(""), setEmiMonths(""), setAddress(""), setTableNo(""), setPatient(""), setDoctor(""), setAgent("");
       setBill(sale.id);
+      if (method === "MIX") setMethod("CASH");
       reload();
+      // points and udhaar shown next to the customer change with every bill
+      if (partyId) reloadCustomers();
     });
     if (done) toast(asked ? "Approval ki arzi bhej di. Approve hone par dobara 'Bill banao' dabayein." : "Bill ban gaya");
     setBusy(false);
