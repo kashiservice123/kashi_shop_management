@@ -27,7 +27,10 @@ export class RequestsController {
         select: { id: true, name: true, phone: true, address: true },
       }),
       this.db.user.findMany({
-        where: { tenantId: ctx.tenantId, role: 'DRIVER' },
+        where: {
+          tenantId: ctx.tenantId,
+          role: { in: ['DRIVER', 'DELIVERY_BOY'] },
+        },
         select: { id: true, name: true },
       }),
     ]);

@@ -53,6 +53,7 @@ const base: Record<string, string> = {
   TECHNICIAN: 'jobs appoint assets issues guide',
   RECEPTION: 'inquiry appoint jobs assets customers issues requests guide',
   DRIVER: 'tracking issues guide',
+  DELIVERY_BOY: 'tracking issues guide',
   CUSTOMER: '',
   SUPPLIER: '',
   AGENT: '',

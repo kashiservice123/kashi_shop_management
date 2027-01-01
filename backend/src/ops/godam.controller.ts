@@ -506,6 +506,17 @@ export class GodamController {
             byName: ctx.name,
           },
         });
+      // a settled trip closes once the godown has everything back
+      if (
+        d.tripId &&
+        !(await tx.delivery.count({
+          where: { tripId: d.tripId, returnStatus: 'PENDING' },
+        }))
+      )
+        await tx.trip.updateMany({
+          where: { id: d.tripId, status: 'SETTLED' },
+          data: { status: 'CLOSED' },
+        });
       await audit(
         tx,
         ctx,

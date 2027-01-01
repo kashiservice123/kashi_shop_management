@@ -919,4 +919,257 @@ describe('KSM role flows', () => {
       expect(pick[0].orders.length).toBe(2);
     });
   });
+
+  describe('Driver (trip)', () => {
+    const setup = async () => {
+      const { owner, id } = await h.shop('Cement Dealer');
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Cement bag',
+          sku: 'CEM',
+          sellingPrice: 400,
+          weightKg: 50,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 500 }));
+      const c1 = await ok(
+        owner.post('/r/customers', { name: 'Builder A', phone: '9222222221' }),
+      );
+      const c2 = await ok(
+        owner.post('/r/customers', { name: 'Builder B', phone: '9222222222' }),
+      );
+      const driver = await h.staff(owner, 'DRIVER');
+      const truck = await ok(
+        owner.post('/r/vehicles', {
+          number: 'UP65 T 1',
+          capacityKg: 8000,
+          insuranceUntil: '2030-01-01',
+          pucUntil: '2030-01-01',
+        }),
+      );
+      const order = async (partyId: string, qty: number) => {
+        const sale = await ok(
+          owner.post('/sales', {
+            partyId,
+            lines: [{ productId: p.id, qty }],
+            method: 'CREDIT',
+            delivery: { address: 'Site' },
+          }),
+        );
+        const d = (await ok<any[]>(owner.get('/delivery'))).find(
+          (x) => x.saleId === sale.id,
+        );
+        await ok(
+          owner.post(`/delivery/${d.id}/status`, {
+            status: 'PACKED',
+            weightKg: qty * 50,
+          }),
+        );
+        return { sale, d };
+      };
+      return { owner, id, p, c1, c2, driver, truck, order };
+    };
+
+    it('runs a trip: plan, scan load, e-way check, deliver, partial, return and settle', async () => {
+      const { owner, p, c1, c2, driver, truck, order } = await setup();
+      const a = await order(c1.id, 110); // ₹44,000
+      const b = await order(c2.id, 20); // ₹8,000
+      // too heavy for a small vehicle
+      const small = await ok(
+        owner.post('/r/vehicles', { number: 'UP65 S 2', capacityKg: 1000 }),
+      );
+      await fails(
+        owner.post('/trips', {
+          driverId: driver.id,
+          vehicleId: small.id,
+          deliveryIds: [a.d.id, b.d.id],
+        }),
+        400,
+        /kg tak/,
+      );
+      const trip = await ok(
+        owner.post('/trips', {
+          driverId: driver.id,
+          vehicleId: truck.id,
+          deliveryIds: [a.d.id, b.d.id],
+        }),
+      );
+      expect(trip).toMatchObject({
+        status: 'PLANNED',
+        value: 52000,
+        weightKg: 6500,
+      });
+      expect(trip.warnings[0]).toContain('e-way');
+      await fails(
+        driver.api.post(`/trips/${trip.id}/start`, { startKm: 100 }),
+        400,
+        /scan/,
+      );
+      await fails(
+        driver.api.post(`/trips/${trip.id}/load`, { code: 'DLV-9999' }),
+        400,
+        /is trip ka nahi/,
+      );
+      await ok(driver.api.post(`/trips/${trip.id}/load`, { code: a.d.number }));
+      const last = await ok(
+        driver.api.post(`/trips/${trip.id}/load`, { code: b.d.number }),
+      );
+      expect(last.left).toBe(0);
+      await fails(
+        driver.api.post(`/trips/${trip.id}/start`, { startKm: 100 }),
+        400,
+        /e-way/,
+      );
+      await ok(
+        driver.api.post(`/trips/${trip.id}/start`, {
+          startKm: 100,
+          ewayBill: 'EWB123',
+        }),
+      );
+      const view = await ok(driver.api.get(`/trips/${trip.id}`));
+      expect(
+        view.stops.every(
+          (s: any) => s.status === 'ON_WAY' && s.otp === undefined,
+        ),
+      ).toBe(true);
+      // stop 1: paid in cash; stop 2: took 15 of 20 bags, paid the rest by UPI
+      await ok(
+        driver.api.post(`/delivery/${a.d.id}/status`, {
+          status: 'DELIVERED',
+          otp: a.d.otp,
+          cash: 44000,
+        }),
+      );
+      await fails(
+        driver.api.post(`/trips/${trip.id}/return`, { endKm: 150 }),
+        400,
+        /status bharein/,
+      );
+      const part = await ok(
+        driver.api.post(`/delivery/${b.d.id}/outcome`, {
+          result: 'PARTIAL',
+          otp: b.d.otp,
+          reason: 'Kuch bag geele',
+          returned: [{ lineId: b.sale.lines[0].id, qty: 5 }],
+          method: 'UPI',
+        }),
+      );
+      expect(part).toMatchObject({ returnedValue: 2000, cash: 6000 });
+      const back = await ok(
+        driver.api.post(`/trips/${trip.id}/return`, {
+          endKm: 160,
+          fuel: 500,
+          expenses: [{ label: 'Toll', amount: 100 }],
+        }),
+      );
+      expect(back).toMatchObject({
+        collected: 44000,
+        spent: 600,
+        expected: 43400,
+        km: 60,
+      });
+      // the office counts ₹43,300: ₹100 short goes on the driver's khata
+      await fails(
+        driver.api.post(`/trips/${trip.id}/settle`, { counted: 43400 }),
+        403,
+      );
+      const st = await ok(
+        owner.post(`/trips/${trip.id}/settle`, { counted: 43300 }),
+      );
+      expect(st).toMatchObject({ diff: -100, status: 'SETTLED' });
+      const k = await ok(owner.get(`/delivery/khata/${driver.id}`));
+      expect(k.balance).toBe(100);
+      // the 5 wet bags come back: 4 good, 1 damaged -> trip closes
+      const ret = (await ok<any[]>(owner.get('/godam/returns'))).find(
+        (r) => r.id === b.d.id,
+      );
+      expect(ret.lines[0]).toMatchObject({ qty: 5, price: 400 });
+      await ok(
+        owner.post(`/godam/returns/${b.d.id}`, {
+          lines: [{ productId: p.id, good: 4, damaged: 1 }],
+        }),
+      );
+      expect((await ok(owner.get(`/trips/${trip.id}`))).status).toBe('CLOSED');
+      const stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(500 - 130 + 4);
+      const dues = await ok<any[]>(owner.get('/money/dues'));
+      expect(dues.find((d) => d.id === c2.id).balance).toBe(0);
+    });
+
+    it('blocks expired papers and an unsettled driver, and handles refusal and not-home', async () => {
+      const { owner, c1, c2, driver, truck, order } = await setup();
+      const old = await ok(
+        owner.post('/r/vehicles', {
+          number: 'UP65 O 3',
+          insuranceUntil: '2020-01-01',
+        }),
+      );
+      const a = await order(c1.id, 2);
+      await fails(
+        owner.post('/trips', {
+          driverId: driver.id,
+          vehicleId: old.id,
+          deliveryIds: [a.d.id],
+        }),
+        400,
+        /insurance/,
+      );
+      const t1 = await ok(
+        owner.post('/trips', {
+          driverId: driver.id,
+          vehicleId: truck.id,
+          deliveryIds: [a.d.id],
+        }),
+      );
+      await ok(driver.api.post(`/trips/${t1.id}/load`, { code: a.d.number }));
+      await ok(driver.api.post(`/trips/${t1.id}/start`, { startKm: 10 }));
+      // not home once: retry; refused: photo needed, then goods come back
+      const nh = await ok(
+        driver.api.post(`/delivery/${a.d.id}/outcome`, {
+          result: 'NOT_HOME',
+          reason: 'Ghar band',
+        }),
+      );
+      expect(nh.retry).toBe(true);
+      await fails(
+        driver.api.post(`/delivery/${a.d.id}/outcome`, {
+          result: 'REJECTED',
+          reason: 'Nahi chahiye',
+        }),
+        400,
+        /photo/,
+      );
+      await ok(
+        driver.api.post(`/delivery/${a.d.id}/outcome`, {
+          result: 'REJECTED',
+          reason: 'Nahi chahiye',
+          proof: 'photo-1.jpg',
+        }),
+      );
+      expect((await ok(owner.get(`/sales/${a.sale.id}`))).returned).toBe(800);
+      await ok(driver.api.post(`/trips/${t1.id}/return`, { endKm: 20 }));
+      // a second trip cannot start while the first is not settled
+      const b = await order(c2.id, 1);
+      const t2 = await ok(
+        owner.post('/trips', {
+          driverId: driver.id,
+          vehicleId: truck.id,
+          deliveryIds: [b.d.id],
+        }),
+      );
+      expect(t2.warnings.join()).toContain('hisaab baaki');
+      await ok(driver.api.post(`/trips/${t2.id}/load`, { code: b.d.number }));
+      await fails(
+        driver.api.post(`/trips/${t2.id}/start`, { startKm: 20 }),
+        400,
+        /hisaab/,
+      );
+      await ok(owner.post(`/trips/${t1.id}/settle`, { counted: 0 }));
+      await ok(driver.api.post(`/trips/${t2.id}/start`, { startKm: 20 }));
+      // another driver never sees this trip
+      const other = await h.staff(owner, 'DRIVER');
+      await fails(other.api.get(`/trips/${t2.id}`), 404);
+      expect((await ok<any[]>(other.api.get('/trips'))).length).toBe(0);
+    });
+  });
 });

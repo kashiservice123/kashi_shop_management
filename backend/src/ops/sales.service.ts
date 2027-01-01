@@ -601,7 +601,13 @@ export class SalesService {
       });
   }
 
-  giveBack(ctx: Ctx, saleId: string, body: unknown) {
+  /** `system` is for goods a delivery brought back: no counter limits apply. */
+  giveBack(
+    ctx: Ctx,
+    saleId: string,
+    body: unknown,
+    opts: { system?: boolean } = {},
+  ) {
     const input = parse(
       z.object({
         lines: z
@@ -663,6 +669,7 @@ export class SalesService {
       const age = (Date.now() - sale.createdAt.getTime()) / 86_400_000;
       const late = rules.returnWindowDays > 0 && age > rules.returnWindowDays;
       if (
+        !opts.system &&
         (late || amount > limit.returnMax) &&
         !DECIDERS.includes(ctx.role) &&
         !(await useApproval(
