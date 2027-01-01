@@ -52,6 +52,7 @@ export function productFields(businessType: string): Field[] {
     f("unit", "Unit (pcs, kg, box...)", "suggest", { def: "pcs", from: "/r/masters?kind=UNIT&limit=500" }), f("tracking", "Stock kaise ginein", "select", { def: tracking, options: ["QUANTITY", "BATCH", "SERIAL", "VARIANT", "WEIGHT", "MEASURE", "SERVICE"] }),
     f("condition", "Naya / purana", "select", { def: "NEW", options: ["NEW", "USED", "REFURBISHED"] }), ...extra,
     f("costPrice", "Kharid daam ₹", "number"), f("sellingPrice", "Bikri daam ₹", "number"), f("wholesalePrice", "Thok daam ₹", "number"), f("mrp", "MRP ₹", "number"), f("minPrice", "Kam se kam daam ₹", "number"), f("weightKg", "Vajan (kg, gaadi load ke liye)", "number"),
+    f("packUnit", "Bada pack (case, peti, bora)", "suggest", { from: "/r/masters?kind=UNIT&limit=500" }), f("packSize", "1 pack mein kitne", "number"),
     f("taxRate", "GST %", "number"), f("hsn", "HSN"), f("reorderAt", "Kam stock alert", "number"), f("rack", "Rack"),
     f("warrantyMonths", "Warranty (mahine)", "number"), f("guaranteeMonths", "Guarantee (mahine)", "number"),
   ];

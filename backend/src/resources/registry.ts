@@ -176,6 +176,9 @@ export const RESOURCES: Record<string, Resource> = {
       // nobody but the owner sells below this
       minPrice: money.optional(),
       weightKg: num.max(100000).nullish(),
+      // e.g. 1 case = 24 pcs; purchase and stock screens convert by themselves
+      packSize: num.max(100000).nullish(),
+      packUnit: z.string().trim().max(20).nullish(),
     }),
   },
   customers: {

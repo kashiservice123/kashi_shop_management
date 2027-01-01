@@ -1967,4 +1967,157 @@ describe('KSM role flows', () => {
       );
     });
   });
+  describe('Billing extras from the flow document', () => {
+    const setup = async (businessType = 'Kirana Store') => {
+      const { owner, id } = await h.shop(businessType);
+      const p = await ok(
+        owner.post('/r/products', {
+          name: 'Basmati 5kg',
+          sku: 'BS5',
+          sellingPrice: 500,
+          costPrice: 400,
+          taxRate: 5,
+        }),
+      );
+      await ok(owner.post('/inventory/in', { productId: p.id, qty: 100 }));
+      const c = await ok(
+        owner.post('/r/customers', {
+          name: 'Loyal Grahak',
+          phone: '9555500001',
+        }),
+      );
+      return { owner, id, p, c };
+    };
+
+    it('takes one bill part in cash and part by UPI, and the drawer counts only the cash', async () => {
+      const { owner, p } = await setup();
+      const cashier = await h.staff(owner, 'CASHIER');
+      await ok(cashier.api.post('/shifts/open', { openingCash: 1000 }));
+      const sale = await ok(
+        cashier.api.post('/sales', {
+          lines: [{ productId: p.id, qty: 2 }],
+          payments: [
+            { method: 'CASH', amount: 400 },
+            { method: 'UPI', amount: 650, reference: 'UTR123' },
+          ],
+        }),
+      );
+      expect(Number(sale.total)).toBe(1050);
+      expect(sale.status).toBe('PAID');
+      const cur = await ok(cashier.api.get('/shifts/current'));
+      expect(cur.expected).toBe(1400);
+      await fails(
+        cashier.api.post('/sales', {
+          lines: [{ productId: p.id, qty: 1 }],
+          payments: [{ method: 'CASH', amount: 900 }],
+        }),
+        400,
+        /zyada/,
+      );
+      // cancelling gives back each part the way it came
+      await ok(
+        owner.post(`/sales/${sale.id}/cancel`, { reason: 'galat bill' }),
+      );
+      const outs = await h.db.payment.findMany({
+        where: { saleId: sale.id, direction: 'OUT' },
+      });
+      expect(outs.map((o) => [o.method, Number(o.amount)]).sort()).toEqual([
+        ['CASH', 400],
+        ['UPI', 650],
+      ]);
+    });
+
+    it('gives loyalty points on a bill, lets the customer spend them, and takes them back on cancel', async () => {
+      const { owner, p, c } = await setup();
+      await ok(
+        owner.patch('/account/rules', {
+          loyaltyEarnPer: 100,
+          loyaltyPointValue: 1,
+        }),
+      );
+      const first = await ok(
+        owner.post('/sales', {
+          partyId: c.id,
+          lines: [{ productId: p.id, qty: 2 }],
+        }),
+      );
+      expect(first.pointsEarned).toBe(10);
+      let party = await h.db.party.findUniqueOrThrow({ where: { id: c.id } });
+      expect(party.points).toBe(10);
+      await fails(
+        owner.post('/sales', {
+          partyId: c.id,
+          redeemPoints: 50,
+          lines: [{ productId: p.id, qty: 1 }],
+        }),
+        400,
+        /10 points/,
+      );
+      const second = await ok(
+        owner.post('/sales', {
+          partyId: c.id,
+          redeemPoints: 10,
+          lines: [{ productId: p.id, qty: 1 }],
+        }),
+      );
+      expect(Number(second.total)).toBe(515);
+      party = await h.db.party.findUniqueOrThrow({ where: { id: c.id } });
+      expect(party.points).toBe(5);
+      await ok(
+        owner.post(`/sales/${second.id}/cancel`, { reason: 'galat bill' }),
+      );
+      party = await h.db.party.findUniqueOrThrow({ where: { id: c.id } });
+      expect(party.points).toBe(10);
+    });
+
+    it('charges no GST for a composition dealer', async () => {
+      const { owner, p } = await setup();
+      await ok(owner.patch('/account/rules', { gstScheme: 'COMPOSITION' }));
+      const sale = await ok(
+        owner.post('/sales', { lines: [{ productId: p.id, qty: 1 }] }),
+      );
+      expect(Number(sale.tax)).toBe(0);
+      expect(Number(sale.total)).toBe(500);
+    });
+
+    it('makes a quotation, turns it into a bill once at the quoted price, and lets old ones expire', async () => {
+      const { owner, p, c } = await setup();
+      const q = await ok(
+        owner.post('/quotes', {
+          partyId: c.id,
+          lines: [
+            { productId: p.id, qty: 3 },
+            { name: 'Packing', qty: 1, price: 20 },
+          ],
+        }),
+      );
+      expect(q.number).toMatch(/^QT-/);
+      expect(Number(q.total)).toBe(1595);
+      const stock = await ok<any[]>(owner.get('/inventory'));
+      expect(stock.find((x) => x.id === p.id).quantity).toBe(100);
+      await ok(owner.patch(`/r/products/${p.id}`, { sellingPrice: 550 }));
+      const sale = await ok(
+        owner.post(`/quotes/${q.id}/convert`, { method: 'CASH' }),
+      );
+      expect(Number(sale.total)).toBe(1595);
+      await fails(
+        owner.post(`/quotes/${q.id}/convert`, { method: 'CASH' }),
+        400,
+        /pehle ban/,
+      );
+      const old = await ok(
+        owner.post('/quotes', { lines: [{ productId: p.id, qty: 1 }] }),
+      );
+      await h.db.quote.update({
+        where: { id: old.id },
+        data: { validTill: addDays(new Date(), -1) },
+      });
+      const list = await ok<any[]>(owner.get('/quotes'));
+      expect(list.find((x) => x.id === old.id).status).toBe('EXPIRED');
+      expect(list.find((x) => x.id === q.id)).toMatchObject({
+        status: 'CONVERTED',
+        saleId: sale.id,
+      });
+    });
+  });
 });

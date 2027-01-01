@@ -98,6 +98,7 @@ model Tenant {
   customDomain         String?               @unique
   domainToken          String?
   domainVerifiedAt     DateTime?
+  quotes               Quote[]
 }
 
 model User {
@@ -197,6 +198,8 @@ model Product {
   attributes      Json         @default("{}")
   minPrice        Decimal      @default(0) @db.Decimal(14, 2)
   weightKg        Float?
+  packSize        Decimal?     @db.Decimal(12, 3)
+  packUnit        String?
 
   @@unique([tenantId, sku])
   @@index([tenantId, name])
@@ -269,6 +272,7 @@ model Party {
   lat            Float?
   lng            Float?
   creditLimit    Decimal   @default(0) @db.Decimal(14, 2)
+  points         Int       @default(0)
   openingBalance Decimal   @default(0) @db.Decimal(14, 2)
   notes          String?
   sales          Sale[]
@@ -310,6 +314,8 @@ model Sale {
   shiftId       String?    @db.Uuid
   printCount    Int        @default(0)
   cancelReason  String?
+  pointsUsed    Int        @default(0)
+  pointsEarned  Int        @default(0)
 
   @@unique([tenantId, number])
   @@index([tenantId, createdAt])
@@ -1196,4 +1202,28 @@ model PlatformAudit {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// An estimate / quotation: prices held for a few days; becomes a bill in one tap.
+model Quote {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  number    String
+  partyId   String?   @db.Uuid
+  name      String?
+  phone     String?
+  lines     Json
+  discount  Decimal   @default(0) @db.Decimal(14, 2)
+  tax       Decimal   @default(0) @db.Decimal(14, 2)
+  total     Decimal   @default(0) @db.Decimal(14, 2)
+  status    String    @default("OPEN")
+  validTill DateTime?
+  saleId    String?   @db.Uuid
+  notes     String?
+  userId    String?   @db.Uuid
+  createdAt DateTime  @default(now())
+
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
 }

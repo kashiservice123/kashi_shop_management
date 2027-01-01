@@ -108,6 +108,13 @@ function Lines({ rows, set, cost, label }: { rows: Row[]; set: React.Dispatch<Re
             {data?.items.map((p: any) => <option key={p.id} value={p.id}>{p.name} · {p.sku}</option>)}
           </select>
           <input type="number" min="0" step="any" placeholder="Matra" aria-label="Matra" value={r.qty} onChange={(e) => patch(i, { qty: e.target.value })} />
+          {(() => {
+            const p = data?.items.find((x: any) => x.id === r.productId);
+            const size = Number(p?.packSize) || 0;
+            if (!size) return null;
+            // case / peti to pieces, done here so nobody multiplies by hand
+            return <input type="number" min="0" step="any" placeholder={p.packUnit ?? "pack"} aria-label={`${p.packUnit ?? "pack"} (1 = ${size})`} title={`1 ${p.packUnit ?? "pack"} = ${size} ${p.unit ?? "pcs"}`} onChange={(e) => patch(i, { qty: e.target.value ? String(Number(e.target.value) * size) : "" })} />;
+          })()}
           {cost && <input type="number" min="0" step="any" placeholder="Daam" aria-label="Daam" value={r.cost} onChange={(e) => patch(i, { cost: e.target.value })} />}
           <button type="button" className="icon-btn danger" aria-label="Hatao" onClick={() => set((all) => all.filter((_, j) => j !== i))} disabled={rows.length === 1}><Trash2 size={15} /></button>
         </div>

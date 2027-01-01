@@ -41,6 +41,11 @@ export const settingsSchema = z.object({
     .nullish(),
   /** delivery boy gets the order only after accepting it */
   requireAccept: z.boolean().default(false),
+  /** GST composition dealers charge no tax and print a "Bill of Supply" */
+  gstScheme: z.enum(['REGULAR', 'COMPOSITION']).default('REGULAR'),
+  /** loyalty: 1 point for every `earnPer` rupees of a customer's bill (0 = off); 1 point = `pointValue` rupees */
+  loyaltyEarnPer: z.coerce.number().min(0).max(1e6).default(0),
+  loyaltyPointValue: z.coerce.number().min(0).max(1e4).default(1),
 });
 export type ShopSettings = z.output<typeof settingsSchema>;
 

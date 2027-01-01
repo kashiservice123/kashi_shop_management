@@ -49,6 +49,19 @@ export const saleSchema = z.object({
   discount: z.coerce.number().min(0).max(100).default(0),
   paid: zs.money.optional(),
   method: zs.method,
+  /** one bill paid several ways, e.g. part cash and part UPI */
+  payments: z
+    .array(
+      z.object({
+        method: z.enum(['CASH', 'UPI', 'CARD', 'BANK', 'CHEQUE']),
+        amount: zs.money,
+        reference: z.string().trim().max(100).nullish(),
+      }),
+    )
+    .max(5)
+    .optional(),
+  /** loyalty points the customer spends on this bill */
+  redeemPoints: z.coerce.number().int().min(0).max(1e7).default(0),
   notes: zs.opt,
   tableNo: zs.opt,
   servedById: zs.id.nullish(),
@@ -212,7 +225,11 @@ export class SalesService {
           `${p.name}: daam kam karne ke liye approval chahiye`,
           price,
         );
-      const rate = l.taxRate ?? Number(p?.taxRate ?? 0);
+      // a composition dealer may not charge GST on the bill
+      const rate =
+        rules.gstScheme === 'COMPOSITION'
+          ? 0
+          : (l.taxRate ?? Number(p?.taxRate ?? 0));
       const scheme = schemes.find((s) => s.productId === p?.id);
       const freeQty = scheme
         ? Math.floor(l.qty / Number(scheme.buyQty)) * Number(scheme.freeQty)
@@ -309,13 +326,35 @@ export class SalesService {
         },
       });
 
-    const discount = r2((subtotal * input.discount) / 100);
-    const total = Math.round(subtotal - discount + gross);
+    let discount = r2((subtotal * input.discount) / 100);
+    // loyalty points spent come off the bill like a discount
+    let pointsUsed = 0;
+    if (input.redeemPoints > 0) {
+      if (!party)
+        throw new BadRequestException('Points ke liye customer chunein');
+      if (input.redeemPoints > party.points)
+        throw new BadRequestException(
+          `${party.name} ke paas sirf ${party.points} points hain`,
+        );
+      const worth = rules.loyaltyPointValue;
+      const room = Math.max(0, subtotal - discount + gross);
+      pointsUsed = Math.min(input.redeemPoints, Math.floor(room / worth));
+      discount = r2(discount + pointsUsed * worth);
+    }
+    const total = Math.max(0, Math.round(subtotal - discount + gross));
+    const split = input.payments?.filter((x) => x.amount > 0) ?? [];
+    const splitSum = r2(split.reduce((a, x) => a + x.amount, 0));
+    if (split.length && splitSum > total)
+      throw new BadRequestException(
+        `Payment ₹${splitSum} bill ₹${total} se zyada hai`,
+      );
     const paidNow = input.emi
       ? input.emi.downPayment
-      : (input.paid ?? (input.method === 'CREDIT' ? 0 : total));
+      : split.length
+        ? splitSum
+        : (input.paid ?? (input.method === 'CREDIT' ? 0 : total));
     const paid =
-      input.method === 'CREDIT' && !input.emi
+      input.method === 'CREDIT' && !input.emi && !split.length
         ? 0
         : r2(Math.min(paidNow, total));
     const due = r2(total - paid);
@@ -360,7 +399,20 @@ export class SalesService {
         status: saleStatus(total, 0, paid),
       },
     });
-    if (paid > 0) {
+    if (split.length) {
+      for (const x of split)
+        await tx.payment.create({
+          data: {
+            tenantId: t,
+            partyId: party?.id,
+            saleId: sale.id,
+            amount: x.amount,
+            method: x.method,
+            reference: x.reference ?? null,
+            userId: ctx.userId,
+          },
+        });
+    } else if (paid > 0) {
       const method = input.method === 'CREDIT' ? 'CASH' : input.method;
       await tx.payment.create({
         data: {
@@ -371,6 +423,21 @@ export class SalesService {
           method,
           userId: ctx.userId,
         },
+      });
+    }
+    // loyalty: points spent leave the customer, points earned on this bill arrive
+    const pointsEarned =
+      party && rules.loyaltyEarnPer > 0 && ctx.role !== 'CUSTOMER'
+        ? Math.floor(total / rules.loyaltyEarnPer)
+        : 0;
+    if (party && (pointsUsed || pointsEarned)) {
+      await tx.party.update({
+        where: { id: party.id },
+        data: { points: { increment: pointsEarned - pointsUsed } },
+      });
+      await tx.sale.update({
+        where: { id: sale.id },
+        data: { pointsUsed, pointsEarned },
       });
     }
 
@@ -541,24 +608,47 @@ export class SalesService {
       const pays = await tx.payment.findMany({
         where: { tenantId: ctx.tenantId, saleId: id },
       });
-      const net = r2(
-        pays.reduce(
-          (s, p) => s + (p.direction === 'IN' ? 1 : -1) * Number(p.amount),
-          0,
-        ),
-      );
-      if (net > 0)
+      // refunded the same way it came in (cash back from the drawer only for the cash part)
+      const byMethod = new Map<string, number>();
+      for (const p of pays)
+        byMethod.set(
+          p.method,
+          r2(
+            (byMethod.get(p.method) ?? 0) +
+              (p.direction === 'IN' ? 1 : -1) * Number(p.amount),
+          ),
+        );
+      let net = 0;
+      for (const [method, amount] of byMethod) {
+        if (amount <= 0) continue;
+        net = r2(net + amount);
         await tx.payment.create({
           data: {
             tenantId: ctx.tenantId,
             partyId: sale.partyId,
             saleId: id,
             direction: 'OUT',
-            amount: net,
+            amount,
+            method,
             note: 'Bill cancel',
             userId: ctx.userId,
           },
         });
+      }
+      if (sale.partyId && (sale.pointsUsed || sale.pointsEarned)) {
+        const party = await tx.party.findUniqueOrThrow({
+          where: { id: sale.partyId },
+        });
+        await tx.party.update({
+          where: { id: sale.partyId },
+          data: {
+            points: Math.max(
+              0,
+              party.points + sale.pointsUsed - sale.pointsEarned,
+            ),
+          },
+        });
+      }
       // khata money that had been set against this bill now settles the customer's other bills
       const freed = r2(Number(sale.paid) - net);
       if (freed > 0 && sale.partyId)

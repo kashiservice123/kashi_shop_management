@@ -606,6 +606,9 @@ function ShopRules() {
         { name: "ewayLimit", label: "E-way bill kis rakam se upar ₹", type: "number", half: true },
         { name: "grnAutoApprove", label: "GRN se stock turant badhe", type: "check", half: true },
         { name: "grnWithoutPo", label: "Bina PO maal receive ho sake", type: "check", half: true },
+        { name: "gstScheme", label: "GST", type: "select", options: [{ value: "REGULAR", label: "Regular (Tax Invoice)" }, { value: "COMPOSITION", label: "Composition (Bill of Supply, GST nahi)" }], half: true },
+        { name: "loyaltyEarnPer", label: "Loyalty: kitne ₹ par 1 point (0 = band)", type: "number", half: true },
+        { name: "loyaltyPointValue", label: "1 point = kitne ₹", type: "number", half: true },
       ]} />
     </Card>
   );

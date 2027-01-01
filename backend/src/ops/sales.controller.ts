@@ -14,6 +14,7 @@ import { DECIDERS } from './approval.util';
 import { type Ctx, Me, Perm } from '../common/auth';
 import { CommsService } from '../comms/comms.service';
 import { Db } from '../common/db';
+import { readSettings } from '../common/settings';
 import { owned, parse, r2, startOfDay, zs } from '../common/util';
 import { balances } from './money.service';
 import { SalesService } from './sales.service';
@@ -132,8 +133,11 @@ export class SalesController {
         upiId: true,
         logo: true,
         legal: true,
+        settings: true,
+        brand: { select: { name: true, footer: true, active: true } },
       },
     });
+    const rules = readSettings(shop.settings);
     const [servedBy, agent] = await Promise.all([
       sale.servedById
         ? this.db.user.findFirst({
@@ -151,7 +155,18 @@ export class SalesController {
     return {
       ...sale,
       payments,
-      shop,
+      shop: {
+        ...shop,
+        settings: undefined,
+        // composition dealers print a Bill of Supply, not a tax invoice
+        billTitle:
+          rules.gstScheme === 'COMPOSITION'
+            ? 'Bill of Supply'
+            : shop.gstin
+              ? 'Tax Invoice'
+              : 'Bill',
+        footer: shop.brand?.active ? shop.brand.footer : null,
+      },
       servedByName: servedBy?.name,
       agentName: agent?.name,
     };

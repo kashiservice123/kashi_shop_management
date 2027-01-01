@@ -45,7 +45,7 @@ function Screen({ module, me, reloadMe }: { module: string; me: Me; reloadMe: ()
   switch (module) {
     case "home": return <Dashboard modules={me.modules} />;
     case "pos": return <billing.Pos table={me.modules.includes("kitchen")} />;
-    case "bills": return <billing.Bills />;
+    case "bills": return <><billing.Bills /><billing.Quotes /></>;
     case "returns": return <billing.Bills returns />;
     case "emi": return <billing.Emi />;
     case "kitchen": return <billing.Kitchen />;
