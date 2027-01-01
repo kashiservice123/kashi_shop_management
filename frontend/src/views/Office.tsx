@@ -5,11 +5,12 @@ import { useEffect, useState } from "react";
 import { Bars } from "@/components/charts";
 import { DataView } from "@/components/DataView";
 import MapView from "@/components/MapView";
-import { Action, Btn, Card, Empty, Field, Form, Loading, SearchBox, Stat, Tabs, Tag, useData, useRun, useToast } from "@/components/ui";
+import { Action, Btn, Card, Empty, ExportButtons, Field, Form, Loading, SearchBox, Stat, Tabs, Tag, useData, useRun } from "@/components/ui";
 import { limit, PLAN_COPY } from "@/lib/plans";
-import { api, date, dateTime, downloadCsv, inr, rupees, todayStr, waLink } from "@/lib/api";
+import { api, date, dateTime, inr, rupees, todayStr, waLink } from "@/lib/api";
 import { CollectButton } from "@/lib/views";
 import { PayLinkButton } from "@/components/PayLink";
+import { ImageDrop } from "@/components/ImageDrop";
 import { MODULE_LABELS } from "@/lib/nav";
 
 export function Dues() {
@@ -57,7 +58,7 @@ export function Dues() {
 function Khata({ id, close }: { id: string; close: () => void }) {
   const { data, error } = useData<any>(`/money/khata/${id}`);
   return (
-    <Card title={data ? `Hisaab: ${data.party.name}` : "Hisaab"} actions={<><Btn kind="ghost" onClick={close}>Band</Btn>{data && <Btn kind="ghost" onClick={() => downloadCsv(`khata-${data.party.name}`, data.entries)}>CSV</Btn>}</>}>
+    <Card title={data ? `Hisaab: ${data.party.name}` : "Hisaab"} actions={<><Btn kind="ghost" onClick={close}>Band</Btn>{data && <ExportButtons name={`khata-${data.party.name}`} title={`Khata: ${data.party.name}`} rows={() => data.entries} />}</>}>
       {!data ? <Loading error={error} /> : (
         <>
           {data.entries.map((e: any, i: number) => <p key={i} className="line"><span>{date(e.at)} · {e.label}</span><b className={e.amount < 0 ? "good" : ""}>{inr(e.amount)}</b></p>)}
@@ -156,7 +157,7 @@ export function Reports({ modules }: { modules: string[] }) {
             <Stat href={link("cash")} label="Shuddh munafa" value={inr(data.net)} tone={data.net < 0 ? "warn" : "good"} />
           </div>
           <div className="grid2">
-            <Card title="Din ke hisab se bikri" actions={<Btn kind="ghost" onClick={() => downloadCsv("daily-sales", data.daily)}>CSV</Btn>}><Bars data={data.daily.slice(-15)} unit="Din" /></Card>
+            <Card title="Din ke hisab se bikri" actions={<ExportButtons name="daily-sales" title="Din ke hisab se bikri" rows={() => data.daily} />}><Bars data={data.daily.slice(-15)} unit="Din" /></Card>
             <Card title="Kharcha kahan gaya"><Bars data={data.expenses} unit="Category" /></Card>
           </div>
         </>
@@ -452,22 +453,6 @@ export function MyPlan() {
 
 /** Logo and licence numbers printed on every bill. */
 function Branding({ shop, save }: { shop: any; save: (body: object) => Promise<unknown> }) {
-  const toast = useToast();
-  async function pick(file?: File) {
-    if (!file) return;
-    try {
-      // shrink in the browser so only a small picture is stored
-      const img = await createImageBitmap(file);
-      const scale = Math.min(1, 256 / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      await save({ logo: canvas.toDataURL("image/png") });
-    } catch {
-      toast("Ye photo nahi khul payi", true);
-    }
-  }
   const t = shop.businessType.toLowerCase();
   const licences: [string, string][] = [
     ...(/medical|pharma|surgical|veterinary/.test(t) ? [["drugLicence", "Drug licence no."] as [string, string]] : []),
@@ -478,7 +463,7 @@ function Branding({ shop, save }: { shop: any; save: (body: object) => Promise<u
     <Card title="Logo aur licence">
       <div className="row wrap">
         {shop.logo && <img className="logo-img" src={shop.logo} alt="Logo" />}
-        <label className="btn ghost">Logo chunein<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => (pick(e.target.files?.[0]), (e.target.value = ""))} /></label>
+        <ImageDrop label="Dukaan ka logo (bill par chhapta hai)" value={shop.logo} png maxSide={256} onChange={(logo) => save({ logo })} />
         {shop.logo && <Btn kind="ghost" onClick={() => save({ logo: null })}>Logo hatayein</Btn>}
       </div>
       <Form initial={shop.legal} submit={(v) => save({ legal: Object.fromEntries(Object.entries(v).filter(([, x]) => x)) })} fields={licences.map(([name, label]) => ({ name, label, half: true }))} />

@@ -4,8 +4,8 @@ import { Minus, Plus, Printer, ScanLine, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { DataView } from "@/components/DataView";
 import { PayLinkButton } from "@/components/PayLink";
-import { Action, Btn, Card, Empty, Loading, Modal, SearchBox, Stat, Table, Tag, useData, useRun, useToast } from "@/components/ui";
-import { api, date, dateTime, downloadCsv, inr, waLink } from "@/lib/api";
+import { Action, Btn, Card, Empty, ExportButtons, Loading, Modal, SearchBox, Stat, Table, Tag, useData, useRun, useToast } from "@/components/ui";
+import { api, date, dateTime, inr, waLink } from "@/lib/api";
 import { withApproval } from "@/lib/approval";
 
 type Line = { key: string; productId?: string; name: string; qty: number; price: number; taxRate: number; serial?: string; serials?: string[]; unit?: string };
@@ -428,7 +428,7 @@ export function Bills({ returns }: { returns?: boolean }) {
     refresh();
   };
   return (
-    <Card title={returns ? "Return: bill chunein" : "Sab bill"} actions={data && <Btn kind="ghost" onClick={() => downloadCsv("bills", data.items.filter((s: any) => !selected.length || selected.includes(s.id)).map(row))}>CSV</Btn>}>
+    <Card title={returns ? "Return: bill chunein" : "Sab bill"} actions={data && <ExportButtons name="bills" title={returns ? "Return" : "Sab bill"} rows={() => data.items.filter((s: any) => !selected.length || selected.includes(s.id)).map(row)} />}>
       {sum && (
         <div className="stats mini">
           <Stat label="Sab bill" value={sum.count} active={!status} onClick={() => pick("")} />

@@ -57,7 +57,7 @@ async function main() {
   const groups = new Map<string, string[]>();
   let count = 0;
   for (const [path, item] of Object.entries(doc.paths)) {
-    for (const [method, op] of Object.entries(item) as [string, any][]) {
+    for (const [method, op] of Object.entries<any>(item)) {
       if (!op?.operationId) continue;
       count++;
       const tag = op.tags?.[0] ?? 'root';

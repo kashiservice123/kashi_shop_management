@@ -34,7 +34,7 @@ export function apiDocument(app: INestApplication): OpenAPIObject {
   const byName = new Map(controllers.map((c) => [c.name, c]));
   for (const [path, item] of Object.entries(doc.paths)) {
     const tag = path.replace(/^\/api\/v1\//, '').split('/')[0] || 'root';
-    for (const op of Object.values(item) as any[]) {
+    for (const op of Object.values<any>(item)) {
       if (!op || typeof op !== 'object' || !op.operationId) continue;
       op.tags = [tag];
       const [ctrl, method] = String(op.operationId).split('_');

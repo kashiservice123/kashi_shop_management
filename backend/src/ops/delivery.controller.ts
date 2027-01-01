@@ -371,7 +371,16 @@ export class DeliveryController {
           .max(200)
           .default([]),
         reason: z.string().trim().min(3, 'wajah likhein').max(300),
-        proof: z.string().trim().max(500).nullish(),
+        // a link, or a photo taken on the phone (shrunk in the browser)
+        proof: z
+          .union([
+            z
+              .string()
+              .max(300_000)
+              .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/),
+            z.string().trim().max(500),
+          ])
+          .nullish(),
         otp: z.string().max(8).optional(),
         cash: zs.money.optional(),
         method: z.enum(['CASH', 'UPI', 'CHEQUE']).default('CASH'),

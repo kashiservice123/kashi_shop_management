@@ -6,6 +6,7 @@ import { DataView } from "@/components/DataView";
 import { useState } from "react";
 import { Action, Btn, Card, Empty, Form, Loading, Modal, Stat, Tag, useData, useRun } from "@/components/ui";
 import { api, date, dateTime, inr } from "@/lib/api";
+import { ImageDrop } from "@/components/ImageDrop";
 
 export function AdminHome() {
   const { data: d, error } = useData<any>("/admin/stats");
@@ -338,27 +339,9 @@ export function AdminSecurity() {
   );
 }
 
-/** Reads a picked image file as a data URL, refusing anything too big to keep in the database. */
-function readImage(file: File | undefined, maxKb: number): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    if (!file) return resolve(null);
-    if (file.size > maxKb * 1024) return reject(new Error(`Photo ${maxKb} KB se chhoti chunein`));
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error("Photo padh nahi paaye"));
-    r.readAsDataURL(file);
-  });
-}
-
-function ImagePick({ label, value, maxKb, onChange, wide }: { label: string; value?: string | null; maxKb: number; onChange: (v: string | null) => Promise<unknown>; wide?: boolean }) {
+function ImagePick({ label, value, onChange, wide }: { label: string; value?: string | null; maxKb?: number; onChange: (v: string | null) => Promise<unknown>; wide?: boolean }) {
   const run = useRun();
-  return (
-    <div className="row wrap">
-      {value && <img className={wide ? "banner-img" : "logo-img"} src={value} alt="" />}
-      <label className="btn ghost">{label}<input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; run(async () => onChange(await readImage(f, maxKb)), "Save ho gaya"); }} /></label>
-      {value && <Btn kind="ghost" onClick={() => run(() => onChange(null), "Hata diya")}>Hatayein</Btn>}
-    </div>
-  );
+  return <ImageDrop label={label} value={value} wide={wide} png={!wide} maxSide={wide ? 1200 : 256} onChange={(v) => run(() => onChange(v), v ? "Save ho gaya" : "Hata diya")} />;
 }
 
 function ThemePick({ value, onPick }: { value: string; onPick: (t: string) => void }) {

@@ -1,9 +1,8 @@
 "use client";
 
-import { Download } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { downloadCsv, inr } from "@/lib/api";
-import { Btn, Column, SearchBox, Stat, Table, useToast } from "./ui";
+import { inr } from "@/lib/api";
+import { Btn, Column, ExportButtons, SearchBox, Stat, Table, useToast } from "./ui";
 
 export type Total<T> = { label: string; match?: (r: T) => boolean; sum?: (r: T) => number; money?: boolean; tone?: "warn" | "good" };
 export type Bulk<T> = { label: string; kind?: "primary" | "soft" | "danger" | "ghost"; confirm?: string; when?: (r: T) => boolean; run: (row: T) => Promise<unknown> };
@@ -81,7 +80,7 @@ export function DataView<T extends { id?: string }>({ rows, columns, status, tot
     reload?.();
     toast(error ? `${done} ho gaye, ${todo.length - done} nahi: ${error}` : `${done} ho gaye`, !!error);
   }
-  const exportCsv = () => downloadCsv(name, (chosen.length ? chosen : shown).map((r) => Object.fromEntries(columns.map((c) => [c.label, read(r, c) ?? ""]))));
+  const exportable = () => (chosen.length ? chosen : shown).map((r) => Object.fromEntries(columns.map((c) => [c.label, read(r, c) ?? ""])));
   const selectable = bulk.length > 0;
 
   return (
@@ -101,7 +100,7 @@ export function DataView<T extends { id?: string }>({ rows, columns, status, tot
           <option value="">Sort: naya pehle</option>
           {columns.filter((c) => !c.nosort).flatMap((c) => [<option key={`${c.key}a`} value={`${c.key}:asc`}>{c.label} ▲</option>, <option key={`${c.key}d`} value={`${c.key}:desc`}>{c.label} ▼</option>])}
         </select>
-        <Btn kind="ghost" onClick={exportCsv} disabled={!shown.length}><Download size={15} /> CSV</Btn>
+        <ExportButtons name={name} title={name.replace(/-/g, " ")} rows={exportable} disabled={!shown.length} />
       </div>
       {chosen.length > 0 && (
         <div className="bulkbar">
