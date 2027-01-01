@@ -21,7 +21,13 @@ npm install
 npm run dev                   # http://localhost:3600
 ```
 
-Demo data: `cd backend && npm run seed:demo` (login page par demo login dikhane ke liye `DEMO_LOGINS=true`).
+### Demo login (auto-fill)
+
+Login page par har role (Super admin, Malik, Manager, Cashier, Godam, Driver, Delivery boy, Customer, Supplier...) ka ek button aata hai jo email aur password apne aap bhar deta hai.
+
+- Chalu: `cd backend && npm run seed:demo` (demo dukaan aur logins banata hai), phir `backend/.env` mein `DEMO_LOGINS=true` aur server restart.
+- **Band karne ke liye:** `backend/.env` mein `DEMO_LOGINS=` (khali) ya `false` karke server restart karein. Buttons turant gayab ho jaate hain. Demo data hatana ho to: `npm run seed:demo -- --remove`.
+- Ye buttons sirf `@demo.kashishop.test` wale demo accounts bharte hain; asli login kabhi nahi. Frontend code mein koi password nahi hai, server sirf switch chalu hone par demo list deta hai.
 
 ## Zaroori keys (`backend/.env`)
 

@@ -504,6 +504,7 @@ async function mainShop(db: Db) {
     ['technician', 'Salim Technician', 'TECHNICIAN', 16000],
     ['reception', 'Pooja Reception', 'RECEPTION', 11000],
     ['driver', 'Raju Driver', 'DRIVER', 12000],
+    ['deliveryboy', 'Sonu Delivery Boy', 'DELIVERY_BOY', 10000],
     [
       'customer',
       'Hotel Ganges View',
