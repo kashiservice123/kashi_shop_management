@@ -73,7 +73,7 @@ export function modulesFor(businessType: string, group: string): string[] {
   const extra: string[] = [];
   if (
     has(
-      /medical|pharma|surgical|veterinary|healthcare|pesticide|fertili|seed|dairy|milk|bakery|food|grocery|kirana|sweet|cake|ice cream|meat|chicken|fish|storage|cold/,
+      /medical|pharma|surgical|veterinary|healthcare|pesticide|fertili|seed|dairy|milk|bakery|food|grocery|kirana|sweet|cake|ice cream|meat|chicken|fish|storage|cold|vegetable|fruit|churan|namkeen|egg|cosmetic/,
     )
   )
     extra.push('expiry');

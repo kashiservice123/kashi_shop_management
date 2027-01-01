@@ -70,6 +70,7 @@ export const SCREEN_HELP: Record<string, { what: string; steps: string[] }> = {
   saweb: { what: "Website ka content.", steps: ["Text badalkar save karein"] },
   sasupport: { what: "Support team ke login.", steps: ["Support staff jodein"] },
   saplatform: { what: "Platform ki keys, email, SMS, logo aur theme.", steps: ["Logo, naam aur theme chunein", "Payment gateway ki key bharein (pehle DUMMY se test karein)", "Email aur SMS bharein"] },
+  saowndb: { what: "Koi dukaan apne database par chalana chahe to yahan se.", steps: ["Database ka URL save karein", "“Connection jaanchein”, phir “Tables banayein”", "“Data le jayein” se dukaan wahan chalu hoti hai; “Wapas platform par” se laut aati hai"] },
   sabrands: { what: "White-label: reseller apne naam aur domain se.", steps: ["Naya brand banayein", "Reseller DNS mein TXT record daale, phir “Verify”", "Dukaanein brand mein jodein"] },
   saaudit: { what: "Platform team ne kya badla.", steps: ["Naam ya kaam se khojein"] },
 };

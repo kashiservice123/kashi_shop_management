@@ -22,6 +22,57 @@ export type MasterKind = (typeof MASTER_KINDS)[number];
 
 const CATEGORIES: [RegExp, string[]][] = [
   [
+    /auto|spare|tyre|bike|car|motor|garage/,
+    [
+      'Engine part',
+      'Brake',
+      'Light & horn',
+      'Tyre & tube',
+      'Oil & lubricant',
+      'Battery',
+      'Accessories',
+    ],
+  ],
+  [
+    /sport|gym|fitness/,
+    ['Cricket', 'Football', 'Badminton', 'Gym & fitness', 'Shoes', 'Jersey'],
+  ],
+  [
+    /vegetable|sabzi|fruit/,
+    ['Sabzi', 'Fal', 'Hari sabzi', 'Pyaz & aloo', 'Masala sabzi'],
+  ],
+  [
+    /churan|namkeen|snack/,
+    ['Churan', 'Namkeen', 'Goli / toffee', 'Achar', 'Papad'],
+  ],
+  [
+    /fancy|gift|toy|novelty/,
+    [
+      'Gift',
+      'Khilona',
+      'Jewellery (artificial)',
+      'Stationery',
+      'Decoration',
+      'Bag & purse',
+    ],
+  ],
+  [
+    /ladies|\bwomen|lingerie/,
+    ['Kurti', 'Suit', 'Saree', 'Leggings', 'Night wear', 'Dupatta'],
+  ],
+  [
+    /\bgents\b|\bmen'?s\b/,
+    ['Shirt', 'T-shirt', 'Jeans', 'Trouser', 'Kurta', 'Inner wear'],
+  ],
+  [
+    /book|stationery/,
+    ['Copy', 'Pen & pencil', 'Kitab', 'Art & craft', 'Office saman'],
+  ],
+  [
+    /mixed|multi/,
+    ['Kirana', 'Cosmetic', 'Stationery', 'Bartan', 'Khilona', 'Cold drink'],
+  ],
+  [
     /medical|pharma|chemist|drug/,
     [
       'Tablet',
@@ -77,7 +128,7 @@ const CATEGORIES: [RegExp, string[]][] = [
     ['Cement', 'Sariya', 'Pipe & fitting', 'Tiles', 'Paint', 'Tools'],
   ],
   [
-    /utensil|bartan|kitchen/,
+    /utensil|bartan|kitchen|crockery/,
     ['Steel bartan', 'Cooker', 'Non-stick', 'Glass & crockery', 'Gas chulha'],
   ],
   [/dairy|milk|doodh/, ['Doodh', 'Dahi', 'Paneer', 'Ghee', 'Butter']],
@@ -101,6 +152,13 @@ const CATEGORIES: [RegExp, string[]][] = [
 ];
 
 const UNITS: [RegExp, string[]][] = [
+  [/auto|spare|tyre|bike|motor/, ['pcs', 'set', 'litre', 'jodi']],
+  [/sport/, ['pcs', 'set', 'jodi', 'box']],
+  [/churan|namkeen/, ['packet', 'kg', 'gram', 'jar', 'pcs']],
+  [/ladies|gents|fancy|gift|toy/, ['pcs', 'set', 'jodi', 'dozen']],
+  [/bartan|utensil/, ['pcs', 'set', 'kg', 'dozen']],
+  [/furniture|wood|plywood|timber/, ['pcs', 'set', 'sq ft', 'feet']],
+  [/electrical|wire/, ['pcs', 'metre', 'coil', 'box']],
   [/medical|pharma|chemist/, ['strip', 'bottle', 'tube', 'box', 'pcs']],
   [/cloth|saree|garment|kapda/, ['pcs', 'metre', 'set', 'jodi']],
   [

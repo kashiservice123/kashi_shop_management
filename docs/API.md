@@ -1,6 +1,6 @@
 # KashiShop API: saari API ki list
 
-Kul **223 API**, 25 hisson mein. Ye file code se bani hai: `cd backend && npm run docs:api`.
+Kul **231 API**, 25 hisson mein. Ye file code se bani hai: `cd backend && npm run docs:api`.
 
 Swagger (try karne ke liye): server chalakar `http://localhost:4600/api/docs` kholein. Production mein `API_DOCS=true` par hi khulta hai.
 
@@ -20,9 +20,9 @@ Login: `POST /api/v1/auth/login` `{ login, password }` cookie set karta hai aur 
 | [trips](#trips) | 8 |
 | [routes](#routes) | 7 |
 | [payments](#payments) | 1 |
-| [account](#account) | 15 |
+| [account](#account) | 17 |
 | [public](#public) | 14 |
-| [admin](#admin) | 36 |
+| [admin](#admin) | 42 |
 | [quotes](#quotes) | 4 |
 | [staff](#staff) | 13 |
 | [sales](#sales) | 9 |
@@ -156,6 +156,8 @@ Login: `POST /api/v1/auth/login` `{ login, password }` cookie set karta hai aur 
 | GET | `/api/v1/account/domain` | account: my domain | Role: OWNER |
 | PUT | `/api/v1/account/domain` | account: set domain | Role: OWNER |
 | POST | `/api/v1/account/domain/verify` | account: verify mine | Role: OWNER |
+| GET | `/api/v1/account/own-db` | account: mine | Role: OWNER |
+| POST | `/api/v1/account/own-db` | account: ask | Role: OWNER |
 | GET | `/api/v1/account/shop` | account: shop | Login kiya hua koi bhi user |
 | PATCH | `/api/v1/account/shop` | account: Save karo | Screen permission: settings |
 | PATCH | `/api/v1/account/rules` | Shop rules: role limits, shift, COD limit, return window... (owner only) | Role: OWNER |
@@ -197,6 +199,12 @@ Login: `POST /api/v1/auth/login` `{ login, password }` cookie set karta hai aur 
 | DELETE | `/api/v1/admin/brands/{id}` | admin: Hatao | Role: SUPERADMIN |
 | POST | `/api/v1/admin/brands/{id}/verify` | admin: verify | Role: SUPERADMIN |
 | PUT | `/api/v1/admin/shops/{id}/brand` | Puts a shop under a brand, or back on the platform's own brand (brandId null). | Role: SUPERADMIN |
+| GET | `/api/v1/admin/own-db` | admin: List dekho (khoj, filter, page) | Role: SUPERADMIN, SUPPORT |
+| PUT | `/api/v1/admin/own-db/{tenantId}` | admin: Save karo | Role: SUPERADMIN |
+| POST | `/api/v1/admin/own-db/{tenantId}/test` | admin: test | Role: SUPERADMIN |
+| POST | `/api/v1/admin/own-db/{tenantId}/migrate` | admin: migrate | Role: SUPERADMIN |
+| POST | `/api/v1/admin/own-db/{tenantId}/move` | Copies the shop's data to its database, checks every table and switches the shop over. | Role: SUPERADMIN |
+| POST | `/api/v1/admin/own-db/{tenantId}/return` | Brings the shop back to the platform database. Its own database is left as it is. | Role: SUPERADMIN |
 | GET | `/api/v1/admin/stats` | admin: stats | Role: SUPERADMIN |
 | GET | `/api/v1/admin/shops` | admin: shops | Role: SUPERADMIN, SUPPORT |
 | POST | `/api/v1/admin/shops/bulk` | admin: bulk | Role: SUPERADMIN |

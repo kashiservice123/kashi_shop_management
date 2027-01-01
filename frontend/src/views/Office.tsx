@@ -361,6 +361,7 @@ export function Settings({ onSaved, owner }: { onSaved: () => void; owner: boole
       {owner && <MyDomain />}
       {owner && <ShopRules />}
       {owner && <SupportAccess shop={shop} reload={reload} />}
+      {owner && <OwnDatabase />}
       {owner && <DeleteShop shop={shop} reload={reload} />}
       <Card title="Dukaan ki location" actions={
         <>
@@ -613,6 +614,35 @@ function SupportAccess({ shop, reload }: { shop: any; reload: () => void }) {
   return (
     <Card title="KSM support ko dikhana" actions={open ? <Btn kind="danger" onClick={() => set(0)}>Band karein</Btn> : <Btn onClick={() => set(24)}>24 ghante ke liye dikhane dein</Btn>}>
       <p className="hint">{open ? `Support ${dateTime(shop.supportUntil)} tak aapki dukaan ki jaankari dekh sakta hai. Har baar dekhne par aapko suchna milegi.` : "Support aapki dukaan ka data tabhi dekh sakta hai jab aap ijaazat dein."}</p>
+    </Card>
+  );
+}
+
+const OWN_DB_TEXT: Record<string, string> = {
+  REQUESTED: "Arzi mil gayi. KSM team aapse database ki jaankari lekar set karegi.",
+  SAVED: "Database ka pata mil gaya. KSM team jaanch kar aage badhegi.",
+  CONNECTED: "Aapke database se connection ho gaya. Ab tables banengi.",
+  MIGRATED: "Tables ban gayi. Agla kadam: data shift.",
+  MOVING: "Data shift ho raha hai. 1-2 minute naya bill nahi banega.",
+  ACTIVE: "Aapki dukaan apne database par chal rahi hai.",
+  RETURNING: "Data platform par wapas aa raha hai.",
+  RETURNED: "Dukaan platform ke database par wapas hai. Aapka database jaisa tha waisa hai.",
+  FAILED: "Kuch kadam ruka hai. KSM team dekh rahi hai.",
+};
+
+/** Pro: the owner can ask to run the shop on a database of their own. */
+function OwnDatabase() {
+  const { data, reload } = useData<any>("/account/own-db");
+  const busy = data && ["CONNECTED", "MIGRATED", "MOVING", "ACTIVE", "RETURNING"].includes(data.status);
+  return (
+    <Card title="Apna database (Pro)">
+      <p className="hint">Aam taur par aapka data KSM ke surakshit database mein rehta hai. Aap chahein to dukaan ka data apne khud ke PostgreSQL database par rakh sakte hain. Login aur plan KSM par hi rehte hain.</p>
+      {data && <p><Tag>{data.status}</Tag> {OWN_DB_TEXT[data.status] ?? ""}{data.where ? ` (${data.where})` : ""}</p>}
+      {!busy && (
+        <Action kind="soft" button={data ? "Arzi badlein" : "Arzi bhejein"} title="Apna database" done="Arzi bhej di. KSM team aage ka kaam karegi."
+          fields={[{ name: "note", label: "Kuch batana ho (server kahan hai, kab tak)" }, { name: "url", label: "Database URL, agar tayyar hai (postgresql://...)" }]}
+          submit={(v: any) => api("/account/own-db", { note: v.note || undefined, url: v.url || undefined }).then(reload)} />
+      )}
     </Card>
   );
 }

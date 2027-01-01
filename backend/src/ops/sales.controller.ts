@@ -173,6 +173,7 @@ export class SalesController {
         address: true,
         phone: true,
         gstin: true,
+        state: true,
         upiId: true,
         logo: true,
         legal: true,
@@ -181,6 +182,12 @@ export class SalesController {
       },
     });
     const rules = readSettings(shop.settings);
+    const gst = await this.gstSummary(
+      ctx.tenantId,
+      sale,
+      shop.state,
+      rules.gstScheme,
+    );
     const [servedBy, agent] = await Promise.all([
       sale.servedById
         ? this.db.user.findFirst({
@@ -212,6 +219,70 @@ export class SalesController {
       },
       servedByName: servedBy?.name,
       agentName: agent?.name,
+      gst,
+    };
+  }
+
+  /**
+   * The GST part of a printed bill: HSN per line and the tax split. Bill prices include GST.
+   * A buyer in another state pays IGST; inside the state it is half CGST and half SGST.
+   */
+  private async gstSummary(
+    tenantId: string,
+    sale: { lines: any[]; party: any },
+    homeState: string | null,
+    scheme: string,
+  ) {
+    if (scheme === 'COMPOSITION') return null;
+    const ids = sale.lines.map((l) => l.productId).filter(Boolean);
+    const products = ids.length
+      ? await this.db.product.findMany({
+          where: { tenantId, id: { in: ids } },
+          select: { id: true, hsn: true },
+        })
+      : [];
+    const hsnOf = new Map(products.map((p) => [p.id, p.hsn]));
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const home = homeState?.trim().toLowerCase();
+    const away = sale.party?.state?.trim().toLowerCase();
+    const interState = !!(home && away && home !== away);
+    const rates = new Map<
+      number,
+      { rate: number; taxable: number; tax: number }
+    >();
+    const hsn: Record<string, string | null> = {};
+    for (const l of sale.lines) {
+      hsn[l.id] = hsnOf.get(l.productId) ?? null;
+      const rate = Number(l.taxRate);
+      if (!rate) continue;
+      const amount = Number(l.total);
+      const taxable = amount / (1 + rate / 100);
+      const row = rates.get(rate) ?? { rate, taxable: 0, tax: 0 };
+      row.taxable = r2(row.taxable + taxable);
+      row.tax = r2(row.tax + amount - taxable);
+      rates.set(rate, row);
+    }
+    const rows = [...rates.values()]
+      .sort((a, b) => a.rate - b.rate)
+      .map((x) => ({
+        ...x,
+        cgst: interState ? 0 : r2(x.tax / 2),
+        sgst: interState ? 0 : r2(x.tax / 2),
+        igst: interState ? x.tax : 0,
+      }));
+    return {
+      interState,
+      hsn,
+      rows,
+      taxable: r2(rows.reduce((a, x) => a + x.taxable, 0)),
+      tax: r2(rows.reduce((a, x) => a + x.tax, 0)),
+      buyer: sale.party
+        ? {
+            gstin: sale.party.gstin ?? null,
+            state: sale.party.state ?? null,
+            address: sale.party.address ?? null,
+          }
+        : null,
     };
   }
 

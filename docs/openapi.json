@@ -2183,6 +2183,288 @@
         ]
       }
     },
+    "/api/v1/account/own-db": {
+      "get": {
+        "operationId": "OwnDbController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "OwnDbController_ask",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "account"
+        ],
+        "description": "**Kaun:** Role: OWNER",
+        "x-access": "Role: OWNER",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/own-db": {
+      "get": {
+        "operationId": "OwnDbController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN, SUPPORT",
+        "x-access": "Role: SUPERADMIN, SUPPORT",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/own-db/{tenantId}": {
+      "put": {
+        "operationId": "OwnDbController_save",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/own-db/{tenantId}/test": {
+      "post": {
+        "operationId": "OwnDbController_test",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/own-db/{tenantId}/migrate": {
+      "post": {
+        "operationId": "OwnDbController_migrate",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/own-db/{tenantId}/move": {
+      "post": {
+        "operationId": "OwnDbController_move",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Copies the shop's data to its database, checks every table and switches the shop over.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/own-db/{tenantId}/return": {
+      "post": {
+        "operationId": "OwnDbController_back",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Brings the shop back to the platform database. Its own database is left as it is.",
+        "tags": [
+          "admin"
+        ],
+        "description": "**Kaun:** Role: SUPERADMIN",
+        "x-access": "Role: SUPERADMIN",
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/quotes": {
       "get": {
         "operationId": "QuotesController_list",

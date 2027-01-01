@@ -17,6 +17,7 @@ import { TripsController } from './ops/trips.controller';
 import { RoutesController } from './ops/routes.controller';
 import { PaymentsController } from './ops/payments.controller';
 import { BrandsController } from './admin/brands.controller';
+import { OwnDbController } from './admin/own-db.controller';
 import { QuotesController } from './ops/quotes.controller';
 import { TeamController } from './ops/team.controller';
 import { AuthGuard } from './common/auth';
@@ -62,6 +63,7 @@ import { ResourcesModule } from './resources/resources';
     RoutesController,
     PaymentsController,
     BrandsController,
+    OwnDbController,
     QuotesController,
     PublicController,
     AdminController,

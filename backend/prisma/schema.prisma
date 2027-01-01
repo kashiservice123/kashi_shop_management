@@ -1244,3 +1244,20 @@ model CreditOtp {
 
   @@index([tenantId, partyId, createdAt])
 }
+
+/// A shop that runs on its own database (Pro). The platform keeps the shop's login and plan;
+/// everything else is read and written in the shop's database once status is ACTIVE.
+model TenantDb {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @unique @db.Uuid
+  /// REQUESTED, CONNECTED, MIGRATED, MOVING, ACTIVE, RETURNING, RETURNED, FAILED
+  status      String    @default("REQUESTED")
+  /// connection URL, encrypted with SECRET_KEY
+  url         String?
+  note        String?
+  lastError   String?
+  counts      Json?
+  requestedAt DateTime  @default(now())
+  activatedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+}

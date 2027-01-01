@@ -469,6 +469,48 @@ export function AdminBrands() {
   );
 }
 
+const OWN_DB_STATUS: Record<string, string> = {
+  REQUESTED: "Arzi aayi", SAVED: "URL save", CONNECTED: "Connect ho gaya", MIGRATED: "Tables ready",
+  MOVING: "Data ja raha hai", ACTIVE: "Apne database par", RETURNING: "Wapas aa raha hai", RETURNED: "Platform par wapas", FAILED: "Ruka",
+};
+
+/** Shops that run on their own database: each step in order, with the next one highlighted. */
+export function AdminOwnDb() {
+  const { data, error, reload } = useData<any[]>("/admin/own-db");
+  const { data: shops } = useData<any[]>("/admin/shops");
+  const run = useRun();
+  const [busy, setBusy] = useState<string | null>(null);
+  const step = (r: any, path: string, done: string, ask?: string) => (
+    <Btn kind={busy ? "ghost" : "soft"} disabled={!!busy} onClick={() => (!ask || confirm(ask)) && (setBusy(r.tenantId), run(async () => { await api(`/admin/own-db/${r.tenantId}/${path}`, {}); }, done).finally(() => { setBusy(null); reload(); }))}>{busy === r.tenantId ? "Chal raha hai..." : done.split(":")[0]}</Btn>
+  );
+  const urlField = { name: "url", label: "Database URL (postgresql://user:password@host:5432/naam)", required: true };
+  return (
+    <Card title="Apna database" actions={<Action button={<><Plus size={15} /> Dukaan jodein</>} title="Dukaan ko apna database dein" fields={[{ name: "tenantId", label: "Dukaan", type: "select", required: true, options: (shops ?? []).map((s) => ({ value: s.id, label: s.name })) }, urlField, { name: "note", label: "Note" }]} submit={(v: any) => api(`/admin/own-db/${v.tenantId}`, { url: v.url, note: v.note || undefined }, "PUT").then(reload)} />}>
+      <p className="hint">Har dukaan platform ke database par chalti hai. Koi dukaan apna database chahe to kadam ek-ek karke: URL save, connection jaanch, tables banana, phir data le jana. Login, plan aur billing hamesha platform par rehte hain. Data le jaate waqt 1-2 minute dukaan mein naya bill nahi banega.</p>
+      {!data ? <Loading error={error} /> : !data.length ? <Empty>Abhi kisi dukaan ne apna database nahi maanga. Upar “Dukaan jodein” se shuru karein.</Empty> : (
+        <DataView name="own-db" rows={data} reload={reload} status={(r) => r.status}
+          search={(r) => `${r.shop?.name ?? ""} ${r.where ?? ""}`}
+          columns={[
+            { key: "shop", label: "Dukaan", render: (r: any) => <>{r.shop?.name ?? r.tenantId}<small>{r.shop?.plan} {r.note ? `· ${r.note}` : ""}</small></> },
+            { key: "status", label: "Haal", render: (r: any) => <><Tag>{OWN_DB_STATUS[r.status] ?? r.status}</Tag>{r.lastError && <small className="err">{r.lastError}</small>}</> },
+            { key: "where", label: "Database", render: (r: any) => r.where ?? <small>URL nahi</small> },
+            { key: "activatedAt", label: "Chalu", render: (r: any) => (r.activatedAt ? dateTime(r.activatedAt) : "") },
+          ]}
+          actions={(r: any) => (
+            <>
+              {!["MOVING", "ACTIVE", "RETURNING"].includes(r.status) && <Action kind="ghost" button={r.hasUrl ? "URL badlo" : "URL daalo"} title={`${r.shop?.name ?? ""}: database URL`} fields={[urlField]} submit={(v: any) => api(`/admin/own-db/${r.tenantId}`, { url: v.url }, "PUT").then(reload)} />}
+              {r.hasUrl && ["SAVED", "FAILED", "REQUESTED", "CONNECTED", "RETURNED"].includes(r.status) && step(r, "test", "Connection jaanchein: database se jud gaya")}
+              {["CONNECTED", "RETURNED"].includes(r.status) && step(r, "migrate", "Tables banayein: tables ready")}
+              {["MIGRATED", "RETURNED"].includes(r.status) && step(r, "move", "Data le jayein: dukaan ab apne database par hai", `${r.shop?.name ?? "Dukaan"} ka saara data naye database mein jayega aur dukaan wahan chalegi. Aage badhein?`)}
+              {r.status === "ACTIVE" && step(r, "return", "Wapas platform par: dukaan platform par laut aayi", "Dukaan ka data platform par wapas aayega. Uska apna database jaisa hai waisa rahega. Aage badhein?")}
+            </>
+          )}
+        />
+      )}
+    </Card>
+  );
+}
+
 /** Changes the platform team made outside shops. */
 export function AdminAudit() {
   const { data, error, reload } = useData<any[]>("/admin/audit");
