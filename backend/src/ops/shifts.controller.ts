@@ -178,7 +178,7 @@ export class ShiftsController {
       z.object({
         /** note-wise count: { "500": 30, "200": 12 } */
         notes: z
-          .record(
+          .partialRecord(
             z.enum(NOTES.map(String) as [string, ...string[]]),
             z.coerce.number().int().min(0).max(100000),
           )
@@ -193,7 +193,12 @@ export class ShiftsController {
     });
     if (!shift) throw new BadRequestException('Koi khuli shift nahi');
     const counted = b.notes
-      ? r2(Object.entries(b.notes).reduce((t, [n, c]) => t + Number(n) * c, 0))
+      ? r2(
+          Object.entries(b.notes).reduce(
+            (t, [n, c]) => t + Number(n) * (c ?? 0),
+            0,
+          ),
+        )
       : b.counted;
     if (counted === undefined)
       throw new BadRequestException('Galle ka cash note-wise ginein');

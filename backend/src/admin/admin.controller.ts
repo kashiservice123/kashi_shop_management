@@ -16,7 +16,7 @@ import { notify, platformAudit } from '../common/audit';
 import { type Ctx, Me, Roles } from '../common/auth';
 import { Db } from '../common/db';
 import * as passwords from '../common/password';
-import { addDays, parse, r2, zs } from '../common/util';
+import { addDays, parse, r2, zs, parsePatch } from '../common/util';
 import { BUSINESS_GROUPS } from '../catalog/business-types';
 import { readSite, siteSchema } from './site';
 import { activateInvoice } from './invoices';
@@ -656,7 +656,7 @@ export class AdminController {
   async saveSite(@Body() body: unknown) {
     const next = {
       ...(await readSite(this.db)),
-      ...parse(siteSchema.partial().strip(), body),
+      ...parsePatch(siteSchema, body),
     };
     const data = siteSchema.parse(next);
     await this.db.siteSetting.upsert({

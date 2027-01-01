@@ -30,7 +30,7 @@ import {
   Roles,
 } from '../common/auth';
 import { Db } from '../common/db';
-import { owned, parse, r2, zs } from '../common/util';
+import { owned, parse, r2, zs, parsePatch } from '../common/util';
 import { open, seal } from '../comms/secret';
 import { balances } from './money.service';
 import { DUMMY_SECRET, gatewayFor, sign } from './gateway';
@@ -90,7 +90,7 @@ export class PaymentsController {
   @Roles('OWNER')
   @AlwaysWritable()
   async saveGateway(@Me() ctx: Ctx, @Body() body: unknown) {
-    const b = parse(gatewaySchema.partial(), body);
+    const b = parsePatch(gatewaySchema, body);
     const t = await this.db.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { comms: true },

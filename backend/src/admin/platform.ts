@@ -19,7 +19,7 @@ export const gatewaySchema = z.object({
 export type GatewayConfig = z.output<typeof gatewaySchema>;
 
 export const platformSchema = z.object({
-  gateway: gatewaySchema.default({}),
+  gateway: gatewaySchema.prefault({}),
   smtp: z
     .object({
       host: opt(),
@@ -28,7 +28,7 @@ export const platformSchema = z.object({
       pass: opt(),
       from: opt(),
     })
-    .default({}),
+    .prefault({}),
   sms: z
     .object({
       url: opt(1000),
@@ -36,7 +36,7 @@ export const platformSchema = z.object({
       auth: opt(),
       body: opt(2000),
     })
-    .default({}),
+    .prefault({}),
   branding: z
     .object({
       name: opt(80),
@@ -59,7 +59,7 @@ export const platformSchema = z.object({
         .nullish(),
       tagline: opt(160),
     })
-    .default({}),
+    .prefault({}),
 });
 export type Platform = z.output<typeof platformSchema>;
 
@@ -92,9 +92,9 @@ export async function writePlatform(db: Db, patch: unknown) {
   const input = z
     .object({
       gateway: gatewaySchema.partial(),
-      smtp: platformSchema.shape.smtp.removeDefault().partial(),
-      sms: platformSchema.shape.sms.removeDefault().partial(),
-      branding: platformSchema.shape.branding.removeDefault().partial(),
+      smtp: platformSchema.shape.smtp.unwrap().partial(),
+      sms: platformSchema.shape.sms.unwrap().partial(),
+      branding: platformSchema.shape.branding.unwrap().partial(),
     })
     .partial()
     .parse(patch ?? {});

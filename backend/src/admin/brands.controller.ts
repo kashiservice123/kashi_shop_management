@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { audit, platformAudit } from '../common/audit';
 import { AlwaysWritable, type Ctx, Me, Public, Roles } from '../common/auth';
 import { Db } from '../common/db';
-import { parse, zs } from '../common/util';
+import { parse, zs, parsePatch } from '../common/util';
 import { readPlatform } from './platform';
 
 /**
@@ -194,7 +194,7 @@ export class BrandsController {
   @Roles('SUPERADMIN')
   async update(@Me() ctx: Ctx, @Param('id') id: string, @Body() body: unknown) {
     const cur = await this.find(id);
-    const b = parse(brandSchema.partial(), body);
+    const b = parsePatch(brandSchema, body);
     const moved = b.domain !== undefined && b.domain !== cur.domain;
     if (moved) await this.freeDomain(b.domain, cur.id);
     const row = await this.db.brand.update({

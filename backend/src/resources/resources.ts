@@ -19,7 +19,7 @@ import { audit } from '../common/audit';
 import { rememberMasters } from '../common/masters';
 import { type Ctx, Me } from '../common/auth';
 import { Db } from '../common/db';
-import { owned, parse, zs } from '../common/util';
+import { owned, parse, zs, parsePatch } from '../common/util';
 import { RESOURCES, Resource } from './registry';
 
 const listQuery = z.object({
@@ -121,7 +121,10 @@ export class ResourceController {
     @Body() body: unknown,
   ) {
     const { r, m } = this.get(name, ctx);
-    const b = parse(ids.extend({ data: z.record(z.unknown()) }), body);
+    const b = parse(
+      ids.extend({ data: z.record(z.string(), z.unknown()) }),
+      body,
+    );
     const keys = Object.keys(b.data);
     if (!keys.length || keys.some((k) => !(r.bulk ?? []).includes(k)))
       throw new BadRequestException('Ye cheez ek saath nahi badal sakti');
@@ -249,7 +252,9 @@ export class ResourceController {
   ) {
     const { r, m } = this.get(name, ctx);
     const { rows } = parse(
-      z.object({ rows: z.array(z.record(z.unknown())).min(1).max(500) }),
+      z.object({
+        rows: z.array(z.record(z.string(), z.unknown())).min(1).max(500),
+      }),
       body,
     );
     let created = 0;
@@ -282,7 +287,7 @@ export class ResourceController {
   ) {
     const { r, m } = this.get(name, ctx);
     if (r.noCreate) throw new BadRequestException('Ise badla nahi ja sakta');
-    const parsed: any = parse(r.schema.partial(), body);
+    const parsed: any = parsePatch(r.schema, body);
     // only fields the caller actually sent, so schema defaults never overwrite stored values
     const data = Object.fromEntries(
       Object.entries(parsed).filter(([k]) => body && k in body),

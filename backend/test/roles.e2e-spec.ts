@@ -2302,4 +2302,41 @@ describe('KSM role flows', () => {
       );
     });
   });
+  describe('Partial saves keep what was not sent', () => {
+    it('changing one field of the gateway, a brand or the website leaves the rest as saved', async () => {
+      const { owner } = await h.shop();
+      await ok(
+        owner.put('/comms/gateway', {
+          provider: 'RAZORPAY',
+          mode: 'LIVE',
+          keyId: 'rzp_1',
+        }),
+      );
+      const g = await ok(owner.put('/comms/gateway', { keyId: 'rzp_2' }));
+      expect(g).toMatchObject({
+        provider: 'RAZORPAY',
+        mode: 'LIVE',
+        keyId: 'rzp_2',
+      });
+      const sa = await h.superAdmin();
+      const b = await ok(
+        sa.post('/admin/brands', {
+          name: 'Keep Brand',
+          theme: 'slate',
+          color: '#123456',
+          active: false,
+        }),
+      );
+      const b2 = await ok(
+        sa.patch(`/admin/brands/${b.id}`, { name: 'Keep Brand 2' }),
+      );
+      expect(b2).toMatchObject({
+        name: 'Keep Brand 2',
+        theme: 'slate',
+        color: '#123456',
+        active: false,
+      });
+      await ok(sa.del(`/admin/brands/${b.id}`));
+    });
+  });
 });
