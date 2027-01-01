@@ -52,11 +52,11 @@ export function Pack() {
   const { data, error, reload } = useData<any[]>("/delivery");
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
+  const [kg, setKg] = useState("");
   const run = useRun();
   if (!data) return <Loading error={error} />;
   const d = data.find((x) => x.id === open);
   const all = d && d.items.every((l: any) => done[l.id]);
-  const [kg, setKg] = useState("");
   const pack = async () => (await run(() => api(`/delivery/${d.id}/status`, { status: "PACKED", weightKg: kg ? Number(kg) : undefined }), "Pack ho gaya")) && (setOpen(null), setKg(""), reload());
   return (
     <Card title="Packing">
