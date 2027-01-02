@@ -9,9 +9,23 @@ Roles: Super Admin, Support, Owner, Manager, Cashier, Accountant, Godam keeper, 
 ## Docs
 
 - [Login aur keys](docs/CREDENTIALS.md): har role ka demo login, kaun si key kahan bharni hai
+- [Laptop ke Postgres par chalana](docs/LOCAL.md): `db.md` se database jodna, ek command mein table aur demo data, aur aam galtiyon ka hal
 - [Har role ki guide](docs/ROLES.md): har role ki screens aur kis button se kahan pahunchte hain
 - [Dukaan ka apna database (Pro)](docs/DEDICATED.md): super admin panel se dukaan ko uske apne database par le jana aur wapas lana
 - [Saari API](docs/API.md): method, kaam, kaun chala sakta hai aur kul ginti; Swagger: `http://localhost:4600/api/docs`
+
+## Sabse aasaan: laptop ke apne PostgreSQL par
+
+Database ki detail root ki `db.md` mein hai. PostgreSQL chalu ho, phir:
+
+```bash
+cd backend
+npm install
+npm run setup                 # db.md se .env bharta hai, database aur table banata hai, demo data dalta hai
+npm run dev
+```
+
+Doosre terminal mein `frontend` chalayein. Poore steps aur galtiyon ka hal: [docs/LOCAL.md](docs/LOCAL.md).
 
 ## Chalane ke liye (local)
 
@@ -40,7 +54,8 @@ Login page par har role (Super admin, Malik, Manager, Cashier, Godam, Driver, De
 
 | Key | Kya hai |
 | --- | --- |
-| `DATABASE_URL`, `DIRECT_URL` | Postgres connection (Supabase: pooled 6543 aur direct 5432) |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Laptop ya apna PostgreSQL (`npm run setup` inhe `db.md` se bharta hai) |
+| `DATABASE_URL`, `DIRECT_URL` | Supabase ya hosted Postgres ke liye, `DB_*` lines hata kar (pooled 6543 aur direct 5432) |
 | `JWT_SECRET` | 32+ random akshar (`openssl rand -base64 48`) |
 | `SECRET_KEY` | 32+ random akshar; saari saved passwords/keys isse encrypt hoti hain. Data save hone ke baad kabhi na badlein |
 | `WEB_ORIGIN` | web app ka address (CORS, reset link, payment link) |

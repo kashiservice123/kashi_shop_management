@@ -1,3 +1,1 @@
-import { existsSync } from 'node:fs';
-
-if (existsSync('.env')) process.loadEnvFile('.env');
+import '../scripts/load-env.js';

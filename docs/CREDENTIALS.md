@@ -44,7 +44,8 @@ Test mode ka payment: gateway `DUMMY` par pay page mein â€œPayment safal / failâ
 
 | Key | Kahan se | Zaroori? |
 | --- | --- | --- |
-| `DATABASE_URL`, `DIRECT_URL` | Supabase > Project settings > Database (ya apna Postgres) | Haan |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Root ki `db.md` se, `npm run setup` apne aap bharta hai | Haan (laptop) |
+| `DATABASE_URL`, `DIRECT_URL` | Supabase > Project settings > Database; tab `DB_*` lines hata dein | Supabase ho to |
 | `JWT_SECRET` | `openssl rand -base64 48` | Haan |
 | `SECRET_KEY` | `openssl rand -base64 48` (baad mein kabhi na badlein) | Haan |
 | `WEB_ORIGIN` | Web app ka address, jaise `https://app.kashishop.in` | Haan |
