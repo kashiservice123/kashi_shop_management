@@ -1067,6 +1067,16 @@ describe('KSM API', () => {
       expect(
         (await own.tenant.findUnique({ where: { id: tenantId } }))?.phone,
       ).toBe('9000000001');
+      // the super admin's lists count the shop's bills and products in its own database
+      const listed = (await ok(admin.get('/admin/shops'))).find(
+        (r: any) => r.id === tenantId,
+      );
+      expect(listed._count).toMatchObject({ rSale: 3, rProduct: 1, users: 2 });
+      const used = (await ok(admin.get('/admin/usage'))).find(
+        (r: any) => r.id === tenantId,
+      );
+      expect(used.bills30).toBe(3);
+      expect(used.lastBill).toBeTruthy();
       // a shop on another database never shows up in this one's lists
       expect(
         (await ok(admin.get('/admin/own-db'))).find(
