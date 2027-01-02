@@ -24,6 +24,7 @@ import { readPlatform, view, writePlatform } from './platform';
 import { limitPlan } from '../common/plans';
 import { safeShop } from '../common/settings';
 import { CommsService } from '../comms/comms.service';
+import { ownDbTenants } from '../common/tenant-db';
 
 const ids = z.array(zs.id).min(1).max(500);
 
@@ -122,7 +123,37 @@ export class AdminController {
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
-    return rows.map((r) => safeShop(r));
+    // a shop on its own database has its bills and products there, not here
+    const own = await this.ownCounts(
+      rows.map((r) => r.id),
+      { rSale: 'sale', rProduct: 'product' },
+    );
+    return rows.map((r) =>
+      safeShop(
+        own.has(r.id) ? { ...r, _count: { ...r._count, ...own.get(r.id) } } : r,
+      ),
+    );
+  }
+
+  /** Counts for shops on their own database, read there (relation counts see only this one). */
+  private async ownCounts(
+    ids: string[],
+    models: Record<string, string>,
+    since?: Date,
+  ) {
+    const mine = new Set(ownDbTenants());
+    const out = new Map<string, Record<string, number>>();
+    for (const tenantId of ids.filter((id) => mine.has(id))) {
+      const row: Record<string, number> = {};
+      for (const [key, model] of Object.entries(models)) {
+        const where: Record<string, unknown> = { tenantId };
+        if (model === 'branch' || model === 'warehouse') where.deletedAt = null;
+        if (since) where.createdAt = { gte: since };
+        row[key] = await (this.db as any)[model].count({ where });
+      }
+      out.set(tenantId, row);
+    }
+    return out;
   }
 
   /** Status changes made by the platform go into the shop's own activity log. */
@@ -254,8 +285,24 @@ export class AdminController {
       this.db.sale.groupBy({ by: ['tenantId'], _max: { createdAt: true } }),
       this.db.plan.findMany(),
     ]);
+    // shops on their own database: their bills, branches and godowns are counted there
+    const ids = shops.map((s) => s.id);
+    const ownLimits = await this.ownCounts(ids, {
+      rBranch: 'branch',
+      rWarehouse: 'warehouse',
+    });
+    const ownBills = await this.ownCounts(ids, { n: 'sale' }, since);
+    for (const [tenantId, { n }] of ownBills) {
+      bills.push({ tenantId, _count: { _all: n } });
+      const l = await this.db.sale.aggregate({
+        where: { tenantId },
+        _max: { createdAt: true },
+      });
+      last.push({ tenantId, _max: l._max });
+    }
     const OUT = ['CUSTOMER', 'SUPPLIER', 'AGENT'];
-    return shops.map(({ users, _count, ...s }) => {
+    return shops.map(({ users, _count: relCount, ...s }) => {
+      const _count = { ...relCount, ...ownLimits.get(s.id) };
       const plan = plans.find((p) => p.name === limitPlan(s));
       const staff = users.filter((u) => !OUT.includes(u.role)).length;
       const lastBill = last.find((l) => l.tenantId === s.id)?._max.createdAt;
@@ -405,7 +452,17 @@ export class AdminController {
     );
     return {
       shop: safeShop(shop),
-      counts: counts._count,
+      counts: {
+        ...counts._count,
+        ...(
+          await this.ownCounts([id], {
+            rProduct: 'product',
+            rSale: 'sale',
+            rParty: 'party',
+            rDelivery: 'delivery',
+          })
+        ).get(id),
+      },
       bills,
       tickets,
       logs,

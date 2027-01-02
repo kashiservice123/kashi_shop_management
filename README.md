@@ -4,7 +4,7 @@ Dukaan, godown, agency aur wholesaler ke liye billing + inventory + delivery Saa
 Roles: Super Admin, Support, Owner, Manager, Cashier, Accountant, Godam keeper, Driver, Delivery boy, Customer.
 
 - `backend/` NestJS 11 + Prisma 6 + PostgreSQL (Supabase ya apna Postgres)
-- `frontend/` Next.js 15 (same-origin `/api` proxy, PWA)
+- `frontend/` Next.js 16 (same-origin `/api` proxy, PWA)
 
 ## Docs
 
@@ -20,13 +20,74 @@ Roles: Super Admin, Support, Owner, Manager, Cashier, Accountant, Godam keeper, 
 cd backend
 cp .env.example .env          # DATABASE_URL, DIRECT_URL, JWT_SECRET, SECRET_KEY, SUPERADMIN_* bharein
 npm install
-npm run dev                   # tables apne aap banti hain (prisma migrate deploy)
+npx prisma migrate deploy     # tables banti hain (har naye version ke baad bhi chalayein)
+npm run dev                   # API: http://localhost:4600
 
 # 2. frontend (doosre terminal mein)
 cd frontend
 npm install
 npm run dev                   # http://localhost:3600
 ```
+
+## Laptop par test kaise karein
+
+Zaroorat: Node 20.9 ya naya, Git, aur ek PostgreSQL database.
+
+**1. Database (do mein se ek)**
+
+- Apna Supabase: Supabase > Project settings > Database se do URL lein (pooled 6543 aur direct 5432). **Test ke liye naya project lein**, asli data wala nahi.
+- Ya laptop par Postgres (Docker Desktop ho to): `docker run -d --name ksm-db -e POSTGRES_PASSWORD=pg -p 5432:5432 postgres:16`, phir dono URL `postgresql://postgres:pg@localhost:5432/postgres`.
+
+**2. Backend (pehla terminal)**
+
+```bash
+git clone https://github.com/kashiservice123/kashi_shop_management.git
+cd kashi_shop_management/backend
+cp .env.example .env
+```
+
+`.env` mein bharein: `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET` aur `SECRET_KEY` (dono ke liye 32+ koi bhi akshar), `DEMO_LOGINS=true`. Phir:
+
+```bash
+npm install
+npx prisma migrate deploy    # tables
+npm run seed:demo            # demo dukaanein, maal, bill aur har role ka login
+npm run dev                  # API chalu: http://localhost:4600/api/docs par Swagger
+```
+
+**3. Frontend (doosra terminal)**
+
+```bash
+cd kashi_shop_management/frontend
+npm install
+npm run dev                  # browser mein kholein: http://localhost:3600/login
+```
+
+**4. Login:** login page par har role ka button hai, dabate hi email aur password bhar jaata hai. Sabka password `Demo@12345`. Poori list [docs/CREDENTIALS.md](docs/CREDENTIALS.md) mein, aur har role ki screen ki guide [docs/ROLES.md](docs/ROLES.md) mein.
+
+**5. Kya kya jaanchein**
+
+1. **Malik:** Dashboard, naya product, "Stock" mein maal jodna, "Bill banao" se bill aur print (GSTIN, HSN, CGST/SGST dikhta hai), udhaar bill par grahak ka OTP (Settings mein chalu karke), return.
+2. **Cashier:** apni limit (Settings > Dukaan ke niyam) se zyada discount par Manager/Malik ki approval; galla band karna.
+3. **Manager:** "Approval" mein discount aur udhaar haan/na karna.
+4. **Godam keeper:** GRN, stock ginti, transfer, packing.
+5. **Driver:** trip shuru, delivery, wapas aana; **Delivery boy:** paas ki delivery OTP se poori karna.
+6. **Customer:** apna khata, order aur shikayat; bill ka payment link kholkar "Payment safal" (test mode, asli paisa nahi).
+7. **Super admin:** dukaan list, plan chalu karna, Platform settings (naam, logo, theme), white-label brand, "Apna database".
+8. **Har list:** CSV, Excel aur PDF download; logo ke liye photo kheench kar daalna.
+9. **Phone:** browser ko phone size par karke (ya phone se laptop ke IP:3600 par) har screen dekhein.
+10. **Nayi dukaan:** logout karke "Register" se apne type ki dukaan banayein (jaise Bartan, Fancy, Auto parts) aur dekhein ki category aur unit pehle se bhari hain.
+
+**Automated test (chahein to):** ek khali local database banayein (jaise `ksm_test`), phir `backend` folder mein:
+
+```bash
+export DATABASE_URL=postgresql://postgres:pg@localhost:5432/ksm_test DIRECT_URL=postgresql://postgres:pg@localhost:5432/ksm_test
+npx prisma migrate deploy && npm test
+```
+
+Windows PowerShell mein `export` ki jagah `$env:DATABASE_URL="..."; $env:DIRECT_URL="..."` likhein. Ye test sirf localhost database par chalte hain, Supabase par nahi.
+
+**Kuch atke to:** backend terminal ki aakhri error line bhej dijiye. Aam galtiyan: `.env` mein URL galat, ya `npx prisma migrate deploy` chalana bhool gaye.
 
 ### Demo login (auto-fill)
 
